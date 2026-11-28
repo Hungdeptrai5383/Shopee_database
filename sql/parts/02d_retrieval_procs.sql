@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02d_retrieval_procs.sql | Owner: Hung-D + Huy | Plan: M8 + M11 (2.3)
+-- sp_SearchProducts (Hung-D), sp_GetTopSellingShops (Huy)
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

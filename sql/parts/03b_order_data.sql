@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 03b_order_data.sql | Owner: Huy | Plan: M14
+-- ORDERS, ORDER_ITEM, USE_VOUCHER, DELIVERY_TRACKING, REVIEW. Insert as Pending, add items/vouchers, then UPDATE status forward so triggers fire
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02f_trigger_review.sql | Owner: Hieu | Plan: M17 + A1 c.4
+-- trg_review_bi (verified review) and Avg_Rating triggers on REVIEW
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

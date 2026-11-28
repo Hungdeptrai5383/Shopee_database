@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02a_product_crud.sql | Owner: Hieu | Plan: M4 (2.1)
+-- sp_InsertProduct, sp_UpdateProduct, sp_DeleteProduct
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

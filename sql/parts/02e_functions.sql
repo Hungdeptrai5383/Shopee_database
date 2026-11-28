@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02e_functions.sql | Owner: Huy | Plan: M12 + M13 (2.4)
+-- fn_CalculateBuyerTier, fn_CalculateProductNetRevenue (declare READS SQL DATA)
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

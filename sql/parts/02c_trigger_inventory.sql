@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02c_trigger_inventory.sql | Owner: Hung-D | Plan: M7 (2.2.1)
+-- Inventory trigger on ORDER_ITEM I/U/D and ORDERS status; include the table 'DML event, violation, behaviour'
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================

@@ -1,0 +1,7 @@
+-- =====================================================================
+-- 02b_triggers_order_derived.sql | Owner: Hung-P | Plan: M2 (2.2.2)
+-- sp_RecalcOrder; ORDER_ITEM/USE_VOUCHER triggers; trg_orders_bu_derive; trg_orders_au_points; validation triggers (constraints 2, 5, voucher window); trg_buyer_ai_create_cart
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
+-- =====================================================================
