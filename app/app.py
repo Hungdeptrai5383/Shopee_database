@@ -22,7 +22,7 @@ def create_app():
                 "SELECT u.User_ID, CONCAT(u.First_Name,' ',u.Last_Name) AS Name, "
                 "CONCAT_WS('/', IF(s.User_ID IS NULL, NULL, 'Seller'), "
                 "              IF(a.User_ID IS NULL, NULL, 'Admin')) AS Roles "
-                "FROM USERS u "
+                "FROM USER u "
                 "LEFT JOIN SELLER s ON s.User_ID = u.User_ID "
                 "LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID "
                 "WHERE s.User_ID IS NOT NULL OR a.User_ID IS NOT NULL ORDER BY Name")
