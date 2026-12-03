@@ -1,6 +1,219 @@
 {% extends "base.html" %}
-{% block title %}3.1 Product form{% endblock %}
+{% block title %}
+  {% if mode == 'edit' and product %}Edit Product #{{ product.Product_ID }} - 3.1{% else %}New Product - 3.1{% endif %}
+{% endblock %}
+
 {% block content %}
-<h1 class="h4">3.1 Product form</h1>
-<div class="alert alert-secondary">TODO - owner: Hieu (M6)</div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">
+    {% if mode == 'edit' and product %}
+      3.1 Edit Product <span class="badge bg-secondary">#{{ product.Product_ID }}</span>
+    {% else %}
+      3.1 Create New Product
+    {% endif %}
+  </h1>
+
+  <div class="d-flex align-items-center gap-2">
+    {% if products %}
+    <select id="productSwitcher" class="form-select form-select-sm" style="max-width: 280px;" aria-label="Jump to product">
+      <option value="">Jump to edit product...</option>
+      {% for p in products %}
+      <option value="{{ url_for('product_form.edit', product_id=p.Product_ID) }}"
+              {{ 'selected' if product and product.Product_ID == p.Product_ID }}>
+        #{{ p.Product_ID }} - {{ p.Product_Name }} ({{ p.Shop_Name }})
+      </option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <a href="{{ url_for('product_form.new') }}" class="btn btn-sm btn-outline-primary text-nowrap">+ New Product</a>
+  </div>
+</div>
+
+{% if not acting_user_id %}
+<div class="alert alert-warning py-2 small" role="alert">
+  No <strong>Acting user</strong> selected in the navbar. Select a Seller or Admin to supply <code>p_RequesterID</code>.
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <form id="productForm"
+              method="post"
+              action="{{ url_for('product_form.edit', product_id=product.Product_ID) if mode == 'edit' else url_for('product_form.new') }}"
+              novalidate>
+
+          <div class="mb-3">
+            <label for="Product_Name" class="form-label fw-semibold">Product Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="Product_Name" name="Product_Name"
+                   maxlength="200" required value="{{ form_data.Product_Name }}">
+            <div class="invalid-feedback">Product name is required (1–200 non-blank characters).</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="Seller_ID" class="form-label fw-semibold">Seller <span class="text-danger">*</span></label>
+            {% if mode == 'edit' and product %}
+              <input type="text" class="form-control bg-light" id="Seller_ID" readonly disabled
+                     value="#{{ product.Seller_ID }} - {{ product.Shop_Name }} ({{ product.Owner_Name }} | {{ product.Seller_Status }})">
+              <div class="form-text">Seller cannot be changed after creation.</div>
+            {% else %}
+              <select class="form-select" id="Seller_ID" name="Seller_ID" required>
+                <option value="">Select a seller...</option>
+                {% for s in sellers %}
+                <option value="{{ s.User_ID }}" {{ 'selected' if form_data.Seller_ID == (s.User_ID|string) }}>
+                  #{{ s.User_ID }} - {{ s.Shop_Name }} ({{ s.Owner_Name }} | {{ s.Account_Status }})
+                </option>
+                {% endfor %}
+              </select>
+              <div class="invalid-feedback">Please select a seller.</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="Category_ID" class="form-label fw-semibold">Category <span class="text-danger">*</span></label>
+            <select class="form-select" id="Category_ID" name="Category_ID" required>
+              <option value="">Select a category...</option>
+              {% for c in categories %}
+              <option value="{{ c.Category_ID }}" {{ 'selected' if form_data.Category_ID == (c.Category_ID|string) }}>
+                {{ c.Full_Path }}
+              </option>
+              {% endfor %}
+            </select>
+            <div class="invalid-feedback">Please select a category.</div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="Unit_Price" class="form-label fw-semibold">Unit Price (VND) <span class="text-danger">*</span></label>
+              <input type="number" class="form-control" id="Unit_Price" name="Unit_Price"
+                     min="1" step="1" required value="{{ form_data.Unit_Price }}">
+              <div class="invalid-feedback">Unit price must be an integer greater than 0.</div>
+            </div>
+
+            <div class="col-md-6">
+              <label for="Stock_Quantity" class="form-label fw-semibold">Stock Quantity <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <input type="number" class="form-control" id="Stock_Quantity" name="Stock_Quantity"
+                       min="0" step="1" required value="{{ form_data.Stock_Quantity }}">
+                {% if mode == 'edit' %}
+                <button type="button" class="btn btn-outline-secondary" id="setStockZeroBtn"
+                        title="Set stock to 0 to discontinue instead of deleting">Set to 0</button>
+                {% endif %}
+                <div class="invalid-feedback">Stock quantity must be an integer &ge; 0.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="Description" class="form-label fw-semibold">Description</label>
+            <textarea class="form-control" id="Description" name="Description" rows="3">{{ form_data.Description }}</textarea>
+          </div>
+
+          {% if mode == 'new' %}
+          <div class="mb-3">
+            <label for="Image_URL" class="form-label fw-semibold">Image URL <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="url" class="form-control" id="Image_URL" name="Image_URL"
+                   maxlength="500" value="{{ form_data.Image_URL }}" placeholder="https://...">
+            <div class="invalid-feedback">Enter a valid URL (max 500 characters) or leave blank.</div>
+          </div>
+          {% endif %}
+
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-danger">
+              {% if mode == 'edit' %}Save Changes{% else %}Create Product{% endif %}
+            </button>
+            <a href="{{ url_for('catalog.list_products') }}" class="btn btn-outline-secondary">Back to Catalog</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {% if mode == 'edit' and product %}
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-3">
+      <div class="card-body small">
+        <div class="mb-2"><strong>Avg Rating:</strong> {{ "%.2f"|format(product.Avg_Rating) }} / 5.00</div>
+        {% if images %}
+        <div class="fw-semibold mb-1">Images ({{ images|length }})</div>
+        <ul class="list-unstyled mb-0 text-break">
+          {% for img in images %}
+          <li><code>{{ img.Image_URL }}</code></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card border-danger shadow-sm">
+      <div class="card-header bg-danger text-white fw-semibold">Delete Product</div>
+      <div class="card-body small">
+        <p class="mb-3">
+          Calls <code>sp_DeleteProduct</code>. Deletion is blocked if the product appears in orders or reviews (set Stock to 0 instead).
+        </p>
+        <form method="post"
+              action="{{ url_for('product_form.delete', product_id=product.Product_ID) }}"
+              data-confirm="Delete product #{{ product.Product_ID }} ({{ product.Product_Name }})?"
+              onsubmit="return confirm(this.dataset.confirm);">
+          <button type="submit" class="btn btn-outline-danger w-100">Delete Product #{{ product.Product_ID }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  const switcher = document.getElementById("productSwitcher");
+  if (switcher) {
+    switcher.addEventListener("change", function () {
+      if (this.value) window.location.href = this.value;
+    });
+  }
+
+  const setZeroBtn = document.getElementById("setStockZeroBtn");
+  const stockEl = document.getElementById("Stock_Quantity");
+  if (setZeroBtn && stockEl) {
+    setZeroBtn.addEventListener("click", function () {
+      stockEl.value = "0";
+      stockEl.setCustomValidity("");
+      stockEl.focus();
+    });
+  }
+
+  const form = document.getElementById("productForm");
+  if (!form) return;
+
+  const nameEl = document.getElementById("Product_Name");
+  const priceEl = document.getElementById("Unit_Price");
+
+  // Clear custom validity as soon as the user edits an input
+  [nameEl, priceEl, stockEl].forEach(function (el) {
+    if (el) el.addEventListener("input", function () { el.setCustomValidity(""); });
+  });
+
+  form.addEventListener("submit", function (event) {
+    if (nameEl) {
+      const len = nameEl.value.trim().length;
+      nameEl.setCustomValidity(len === 0 || len > 200 ? "Product name is required." : "");
+    }
+    if (priceEl) {
+      const v = Number(priceEl.value);
+      priceEl.setCustomValidity(!priceEl.value.trim() || !Number.isInteger(v) || v <= 0 ? "Invalid price." : "");
+    }
+    if (stockEl) {
+      const v = Number(stockEl.value);
+      stockEl.setCustomValidity(stockEl.value.trim() === "" || !Number.isInteger(v) || v < 0 ? "Invalid stock." : "");
+    }
+
+    if (!form.checkValidity()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    form.classList.add("was-validated");
+  });
+})();
+</script>
 {% endblock %}

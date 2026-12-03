@@ -4,12 +4,356 @@ SET NAMES utf8mb4;
 
 -- >>>>>>>>>> parts/02a_product_crud.sql
 -- =====================================================================
--- 02a_product_crud.sql | Owner: Hieu | Plan: M4 (2.1)
--- sp_InsertProduct, sp_UpdateProduct, sp_DeleteProduct
--- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
---        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
--- TODO: implement (this stub is comments only so the build runs clean).
+-- 02a_product_crud.sql | Owner: Hieu (Le Mai Minh Hieu) | Plan: M4 (2.1)
+-- Procedures: sp_InsertProduct, sp_UpdateProduct, sp_DeleteProduct
+--
+-- VALIDATION SUMMARY (all raise SIGNAL SQLSTATE '45000', <= 128 chars):
+--   sp_InsertProduct : Requester active & (owning seller or Admin);
+--                      Seller exists & Active; Category exists;
+--                      Product_Name non-empty & unique per seller;
+--                      Unit_Price > 0; Stock_Quantity >= 0.
+--   sp_UpdateProduct : Product exists; Requester active & (owner or Admin);
+--                      Category exists; Product_Name non-empty & unique per
+--                      seller; Unit_Price > 0; Stock_Quantity >= 0.
+--                      (Seller_ID is immutable; no reserved-stock check per D2.)
+--   sp_DeleteProduct : Product exists; Requester active & (owner or Admin);
+--                      Blocked if referenced by ORDER_ITEM or REVIEW (advise
+--                      setting Stock_Quantity = 0). Otherwise deletes
+--                      CART_ITEM, PRODUCT_IMAGE, INSPECT, PRODUCT atomically.
 -- =====================================================================
+
+DROP PROCEDURE IF EXISTS sp_InsertProduct;
+DROP PROCEDURE IF EXISTS sp_UpdateProduct;
+DROP PROCEDURE IF EXISTS sp_DeleteProduct;
+
+DELIMITER $$
+
+-- ---------------------------------------------------------------------
+-- 1. sp_InsertProduct
+-- ---------------------------------------------------------------------
+CREATE PROCEDURE sp_InsertProduct(
+  IN  p_RequesterID    INT,
+  IN  p_SellerID       INT,
+  IN  p_CategoryID     INT,
+  IN  p_ProductName    VARCHAR(200),
+  IN  p_UnitPrice      DECIMAL(15,0),
+  IN  p_StockQuantity  INT,
+  IN  p_Description    TEXT,
+  IN  p_ImageURL       VARCHAR(500),
+  OUT p_NewProductID   INT
+)
+BEGIN
+  DECLARE v_CleanName       VARCHAR(200);
+  DECLARE v_CleanImageURL   VARCHAR(500);
+  DECLARE v_CleanDesc       TEXT;
+  DECLARE v_RequesterStatus VARCHAR(10);
+  DECLARE v_IsAdmin         TINYINT(1) DEFAULT 0;
+  DECLARE v_SellerStatus    VARCHAR(10);
+  DECLARE v_ErrMsg          VARCHAR(128);
+
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+
+  SET p_NewProductID = NULL;
+
+  -- 1. Authorization: active owning seller or active administrator
+  IF p_RequesterID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Acting user (RequesterID) is required.';
+  END IF;
+
+  SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
+    INTO v_RequesterStatus, v_IsAdmin
+  FROM USERS u
+  LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
+  WHERE u.User_ID = p_RequesterID;
+
+  IF v_RequesterStatus IS NULL
+     OR v_RequesterStatus <> 'Active'
+     OR (p_RequesterID <> COALESCE(p_SellerID, -1) AND v_IsAdmin = 0) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can create a product.';
+  END IF;
+
+  -- 2. Target seller must exist and be Active
+  IF p_SellerID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Seller_ID does not exist or seller account is not Active (received NULL).';
+  END IF;
+
+  SELECT u.Account_Status
+    INTO v_SellerStatus
+  FROM SELLER s
+  JOIN USERS u ON u.User_ID = s.User_ID
+  WHERE s.User_ID = p_SellerID;
+
+  IF v_SellerStatus IS NULL OR v_SellerStatus <> 'Active' THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Seller_ID does not exist or seller account is not Active (received ', p_SellerID, ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  -- 3. Category must exist
+  IF p_CategoryID IS NULL
+     OR NOT EXISTS (SELECT 1 FROM CATEGORY WHERE Category_ID = p_CategoryID) THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Category_ID does not exist (received ', COALESCE(CAST(p_CategoryID AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  -- 4. Product_Name non-empty and unique per seller
+  SET v_CleanName = TRIM(COALESCE(p_ProductName, ''));
+  IF CHAR_LENGTH(v_CleanName) = 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM PRODUCT
+    WHERE Seller_ID = p_SellerID AND Product_Name = v_CleanName
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name already exists for this seller (duplicate listing).';
+  END IF;
+
+  -- 5. Unit_Price > 0 and Stock_Quantity >= 0
+  IF p_UnitPrice IS NULL OR p_UnitPrice <= 0 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Unit_Price must be greater than 0 VND (received ', COALESCE(CAST(p_UnitPrice AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  IF p_StockQuantity IS NULL OR p_StockQuantity < 0 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Stock_Quantity cannot be negative (received ', COALESCE(CAST(p_StockQuantity AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  SET v_CleanDesc     = NULLIF(TRIM(COALESCE(p_Description, '')), '');
+  SET v_CleanImageURL = NULLIF(TRIM(COALESCE(p_ImageURL, '')), '');
+
+  -- 6. Atomic multi-table insert: PRODUCT (+ optional PRODUCT_IMAGE)
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      ROLLBACK;
+      RESIGNAL;
+    END;
+
+    START TRANSACTION;
+      INSERT INTO PRODUCT (
+        Product_Name, Unit_Price, Stock_Quantity, Description,
+        Avg_Rating, Seller_ID, Category_ID
+      ) VALUES (
+        v_CleanName, p_UnitPrice, p_StockQuantity, v_CleanDesc,
+        0.00, p_SellerID, p_CategoryID
+      );
+
+      SET p_NewProductID = LAST_INSERT_ID();
+
+      IF v_CleanImageURL IS NOT NULL THEN
+        INSERT INTO PRODUCT_IMAGE (Product_ID, Image_URL)
+        VALUES (p_NewProductID, v_CleanImageURL);
+      END IF;
+    COMMIT;
+  END;
+
+  SELECT p_NewProductID AS Product_ID;
+END$$
+
+-- ---------------------------------------------------------------------
+-- 2. sp_UpdateProduct  (Seller_ID is immutable and intentionally omitted)
+-- ---------------------------------------------------------------------
+CREATE PROCEDURE sp_UpdateProduct(
+  IN p_RequesterID   INT,
+  IN p_ProductID     INT,
+  IN p_CategoryID    INT,
+  IN p_ProductName   VARCHAR(200),
+  IN p_UnitPrice     DECIMAL(15,0),
+  IN p_StockQuantity INT,
+  IN p_Description   TEXT
+)
+BEGIN
+  DECLARE v_OwnerSellerID   INT;
+  DECLARE v_RequesterStatus VARCHAR(10);
+  DECLARE v_IsAdmin         TINYINT(1) DEFAULT 0;
+  DECLARE v_CleanName       VARCHAR(200);
+  DECLARE v_CleanDesc       TEXT;
+  DECLARE v_ErrMsg          VARCHAR(128);
+
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+
+  -- 1. Target product must exist
+  IF p_ProductID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_ID does not exist (received NULL).';
+  END IF;
+
+  SELECT Seller_ID INTO v_OwnerSellerID
+  FROM PRODUCT
+  WHERE Product_ID = p_ProductID;
+
+  IF v_OwnerSellerID IS NULL THEN
+    SET v_ErrMsg = LEFT(CONCAT('Product_ID does not exist (received ', p_ProductID, ').'), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  -- 2. Authorization: active owning seller or active administrator
+  IF p_RequesterID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Acting user (RequesterID) is required.';
+  END IF;
+
+  SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
+    INTO v_RequesterStatus, v_IsAdmin
+  FROM USERS u
+  LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
+  WHERE u.User_ID = p_RequesterID;
+
+  IF v_RequesterStatus IS NULL
+     OR v_RequesterStatus <> 'Active'
+     OR (p_RequesterID <> v_OwnerSellerID AND v_IsAdmin = 0) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can update this product.';
+  END IF;
+
+  -- 3. Category must exist
+  IF p_CategoryID IS NULL
+     OR NOT EXISTS (SELECT 1 FROM CATEGORY WHERE Category_ID = p_CategoryID) THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Category_ID does not exist (received ', COALESCE(CAST(p_CategoryID AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  -- 4. Product_Name non-empty and unique per seller (excluding current row)
+  SET v_CleanName = TRIM(COALESCE(p_ProductName, ''));
+  IF CHAR_LENGTH(v_CleanName) = 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM PRODUCT
+    WHERE Seller_ID = v_OwnerSellerID
+      AND Product_Name = v_CleanName
+      AND Product_ID <> p_ProductID
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name already exists for this seller (duplicate listing).';
+  END IF;
+
+  -- 5. Unit_Price > 0 and Stock_Quantity >= 0
+  IF p_UnitPrice IS NULL OR p_UnitPrice <= 0 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Unit_Price must be greater than 0 VND (received ', COALESCE(CAST(p_UnitPrice AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  IF p_StockQuantity IS NULL OR p_StockQuantity < 0 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Stock_Quantity cannot be negative (received ', COALESCE(CAST(p_StockQuantity AS CHAR), 'NULL'), ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  SET v_CleanDesc = NULLIF(TRIM(COALESCE(p_Description, '')), '');
+
+  UPDATE PRODUCT
+  SET Category_ID    = p_CategoryID,
+      Product_Name   = v_CleanName,
+      Unit_Price     = p_UnitPrice,
+      Stock_Quantity = p_StockQuantity,
+      Description    = v_CleanDesc
+  WHERE Product_ID = p_ProductID;
+
+  SELECT p_ProductID AS Product_ID;
+END$$
+
+-- ---------------------------------------------------------------------
+-- 3. sp_DeleteProduct  (Decision D10)
+-- ---------------------------------------------------------------------
+CREATE PROCEDURE sp_DeleteProduct(
+  IN p_RequesterID INT,
+  IN p_ProductID   INT
+)
+BEGIN
+  DECLARE v_OwnerSellerID   INT;
+  DECLARE v_RequesterStatus VARCHAR(10);
+  DECLARE v_IsAdmin         TINYINT(1) DEFAULT 0;
+  DECLARE v_ErrMsg          VARCHAR(128);
+
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+
+  -- 1. Target product must exist
+  IF p_ProductID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_ID does not exist (received NULL).';
+  END IF;
+
+  SELECT Seller_ID INTO v_OwnerSellerID
+  FROM PRODUCT
+  WHERE Product_ID = p_ProductID;
+
+  IF v_OwnerSellerID IS NULL THEN
+    SET v_ErrMsg = LEFT(CONCAT('Product_ID does not exist (received ', p_ProductID, ').'), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  -- 2. Authorization: active owning seller or active administrator
+  IF p_RequesterID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Acting user (RequesterID) is required.';
+  END IF;
+
+  SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
+    INTO v_RequesterStatus, v_IsAdmin
+  FROM USERS u
+  LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
+  WHERE u.User_ID = p_RequesterID;
+
+  IF v_RequesterStatus IS NULL
+     OR v_RequesterStatus <> 'Active'
+     OR (p_RequesterID <> v_OwnerSellerID AND v_IsAdmin = 0) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can delete this product.';
+  END IF;
+
+  -- 3. Block deletion if referenced by ORDER_ITEM or REVIEW
+  IF EXISTS (SELECT 1 FROM ORDER_ITEM WHERE Product_ID = p_ProductID) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Cannot delete product referenced by existing orders. Set Stock_Quantity to 0 to discontinue it instead.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM REVIEW WHERE Product_ID = p_ProductID) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Cannot delete product referenced by customer reviews. Set Stock_Quantity to 0 to discontinue it instead.';
+  END IF;
+
+  -- 4. Atomic multi-table cleanup: CART_ITEM, PRODUCT_IMAGE, INSPECT, PRODUCT
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      ROLLBACK;
+      RESIGNAL;
+    END;
+
+    START TRANSACTION;
+      DELETE FROM CART_ITEM     WHERE Product_ID = p_ProductID;
+      DELETE FROM PRODUCT_IMAGE WHERE Product_ID = p_ProductID;
+      DELETE FROM INSPECT       WHERE Product_ID = p_ProductID;
+      DELETE FROM PRODUCT       WHERE Product_ID = p_ProductID;
+    COMMIT;
+  END;
+
+  SELECT p_ProductID AS Deleted_Product_ID;
+END$$
+
+DELIMITER ;
 
 -- >>>>>>>>>> parts/02d_retrieval_procs.sql
 -- =====================================================================
@@ -49,10 +393,149 @@ SET NAMES utf8mb4;
 
 -- >>>>>>>>>> parts/02f_trigger_review.sql
 -- =====================================================================
--- 02f_trigger_review.sql | Owner: Hieu | Plan: M17 + A1 c.4
--- trg_review_bi (verified review) and Avg_Rating triggers on REVIEW
--- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
---        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
--- TODO: implement (this stub is comments only so the build runs clean).
+-- 02f_trigger_review.sql | Owner: Hieu (Le Mai Minh Hieu) | Plan: M17 + A1 c.4
+-- Triggers on REVIEW:
+--   1. trg_review_bi / trg_review_bu : Verified review rule (A1 Constraint 4)
+--      A buyer may only review a product if they have at least one
+--      'Delivered Successfully' order containing that product.
+--   2. trg_review_ai / trg_review_au / trg_review_ad : Maintain PRODUCT.Avg_Rating
+--      Recomputes PRODUCT.Avg_Rating = COALESCE(ROUND(AVG(Rating_Stars), 2), 0.00)
+--      after every INSERT, UPDATE, or DELETE on REVIEW.
+--
+-- DML EVENT / VIOLATION / BEHAVIOUR SUMMARY:
+--   * BEFORE INSERT ON REVIEW : No matching Delivered Successfully order
+--                               -> SIGNAL '45000' (reject unverified review)
+--   * BEFORE UPDATE ON REVIEW : Buyer_ID or Product_ID changed to an
+--                               unverified pair -> SIGNAL '45000'
+--   * AFTER INSERT ON REVIEW  : Recompute PRODUCT.Avg_Rating for NEW.Product_ID
+--   * AFTER UPDATE ON REVIEW  : Recompute PRODUCT.Avg_Rating for NEW.Product_ID
+--                               (and OLD.Product_ID if Product_ID changed)
+--   * AFTER DELETE ON REVIEW  : Recompute PRODUCT.Avg_Rating for OLD.Product_ID
+--                               (resets to 0.00 when no reviews remain)
+--
+-- RECOMMENDED DEMO TEST CASES (for M15 / 04_demo_test_cases.sql):
+--   1. Valid INSERT: Buyer with a 'Delivered Successfully' order for Product P
+--      inserts a 5-star review -> succeeds, PRODUCT.Avg_Rating updates to 5.00.
+--   2. Validation failure: Buyer without a 'Delivered Successfully' order
+--      (e.g. Pending/Cancelled/never bought) tries to insert -> SIGNAL '45000'.
+--   3. UPDATE + DELETE edge case: Update rating 5 -> 3 (Avg_Rating recalculates),
+--      then delete last review for that product (Avg_Rating resets to 0.00).
 -- =====================================================================
+
+DROP TRIGGER IF EXISTS trg_review_bi;
+DROP TRIGGER IF EXISTS trg_review_bu;
+DROP TRIGGER IF EXISTS trg_review_ai;
+DROP TRIGGER IF EXISTS trg_review_au;
+DROP TRIGGER IF EXISTS trg_review_ad;
+
+DELIMITER $$
+
+-- ---------------------------------------------------------------------
+-- 1. Verified Review Condition (A1 Constraint 4)
+-- ---------------------------------------------------------------------
+CREATE TRIGGER trg_review_bi
+BEFORE INSERT ON REVIEW
+FOR EACH ROW
+BEGIN
+  DECLARE v_ErrMsg VARCHAR(128);
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM ORDERS o
+    JOIN ORDER_ITEM oi ON oi.Order_ID = o.Order_ID
+    WHERE o.Buyer_ID = NEW.Buyer_ID
+      AND oi.Product_ID = NEW.Product_ID
+      AND o.Order_Status = 'Delivered Successfully'
+  ) THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Verified review required: Buyer_ID ', NEW.Buyer_ID,
+      ' has no Delivered Successfully order for Product_ID ', NEW.Product_ID, '.'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+END$$
+
+CREATE TRIGGER trg_review_bu
+BEFORE UPDATE ON REVIEW
+FOR EACH ROW
+BEGIN
+  DECLARE v_ErrMsg VARCHAR(128);
+
+  IF NEW.Buyer_ID <> OLD.Buyer_ID OR NEW.Product_ID <> OLD.Product_ID THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM ORDERS o
+      JOIN ORDER_ITEM oi ON oi.Order_ID = o.Order_ID
+      WHERE o.Buyer_ID = NEW.Buyer_ID
+        AND oi.Product_ID = NEW.Product_ID
+        AND o.Order_Status = 'Delivered Successfully'
+    ) THEN
+      SET v_ErrMsg = LEFT(CONCAT(
+        'Verified review required: Buyer_ID ', NEW.Buyer_ID,
+        ' has no Delivered Successfully order for Product_ID ', NEW.Product_ID, '.'
+      ), 128);
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+    END IF;
+  END IF;
+END$$
+
+-- ---------------------------------------------------------------------
+-- 2. Derived Attribute Maintenance: PRODUCT.Avg_Rating (M17)
+-- ---------------------------------------------------------------------
+CREATE TRIGGER trg_review_ai
+AFTER INSERT ON REVIEW
+FOR EACH ROW
+BEGIN
+  UPDATE PRODUCT
+  SET Avg_Rating = COALESCE(
+    (SELECT ROUND(AVG(Rating_Stars), 2)
+     FROM REVIEW
+     WHERE Product_ID = NEW.Product_ID),
+    0.00
+  )
+  WHERE Product_ID = NEW.Product_ID;
+END$$
+
+CREATE TRIGGER trg_review_au
+AFTER UPDATE ON REVIEW
+FOR EACH ROW
+BEGIN
+  IF NEW.Rating_Stars <> OLD.Rating_Stars OR NEW.Product_ID <> OLD.Product_ID THEN
+    UPDATE PRODUCT
+    SET Avg_Rating = COALESCE(
+      (SELECT ROUND(AVG(Rating_Stars), 2)
+       FROM REVIEW
+       WHERE Product_ID = NEW.Product_ID),
+      0.00
+    )
+    WHERE Product_ID = NEW.Product_ID;
+
+    IF OLD.Product_ID <> NEW.Product_ID THEN
+      UPDATE PRODUCT
+      SET Avg_Rating = COALESCE(
+        (SELECT ROUND(AVG(Rating_Stars), 2)
+         FROM REVIEW
+         WHERE Product_ID = OLD.Product_ID),
+        0.00
+      )
+      WHERE Product_ID = OLD.Product_ID;
+    END IF;
+  END IF;
+END$$
+
+CREATE TRIGGER trg_review_ad
+AFTER DELETE ON REVIEW
+FOR EACH ROW
+BEGIN
+  UPDATE PRODUCT
+  SET Avg_Rating = COALESCE(
+    (SELECT ROUND(AVG(Rating_Stars), 2)
+     FROM REVIEW
+     WHERE Product_ID = OLD.Product_ID),
+    0.00
+  )
+  WHERE Product_ID = OLD.Product_ID;
+END$$
+
+DELIMITER ;
 
