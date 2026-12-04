@@ -1,9 +1,9 @@
 -- =====================================================================
--- 03a_catalog_data.sql | Owner: Hieu (Le Mai Minh Hieu) | Plan: M5
--- Tables (14): USER, BUYER, SELLER, SHIPPER, ADMINISTRATOR,
---              SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE,
---              PROMOTION, CART, CONTAINS, AUDIT_LOG, INSPECT
---
+-- 03a_catalog_data.sql | Owner: Hieu | Plan: M5
+-- USER, BUYER, SELLER, SHIPPER, ADMINISTRATOR, SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE, PROMOTION, CART, CART_ITEM, AUDIT, INSPECT
+-- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
+--        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
+-- TODO: implement (this stub is comments only so the build runs clean).
 -- =====================================================================
 -- DATA MAP (Which rows serve which demo / teammate requirement)
 -- =====================================================================

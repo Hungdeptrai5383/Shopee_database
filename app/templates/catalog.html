@@ -1,6 +1,79 @@
 {% extends "base.html" %}
 {% block title %}3.2 Catalog list{% endblock %}
 {% block content %}
-<h1 class="h4">3.2 Catalog list</h1>
-<div class="alert alert-secondary">TODO - owner: Hung-D (M9)</div>
+<h1 class="h4 mb-4">Product catalog</h1>
+
+<form class="row g-3 mb-4" method="get" action="{{ url_for('catalog.list_products') }}">
+  <div class="col-md-4">
+    <label class="form-label" for="keyword">Search</label>
+    <input class="form-control" id="keyword" name="keyword" value="{{ keyword or '' }}" placeholder="Product or shop">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label" for="category_id">Category ID</label>
+    <input class="form-control" id="category_id" name="category_id" type="number" min="1" value="{{ category_id or '' }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label" for="min_price">Min price</label>
+    <input class="form-control" id="min_price" name="min_price" type="number" min="0" step="1" value="{{ min_price if min_price is not none else '' }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label" for="max_price">Max price</label>
+    <input class="form-control" id="max_price" name="max_price" type="number" min="0" step="1" value="{{ max_price if max_price is not none else '' }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label" for="sort_by">Sort by</label>
+    <select class="form-select" id="sort_by" name="sort_by">
+      <option value="newest" {{ 'selected' if sort_by == 'newest' }}>Newest</option>
+      <option value="price_asc" {{ 'selected' if sort_by == 'price_asc' }}>Price: low to high</option>
+      <option value="price_desc" {{ 'selected' if sort_by == 'price_desc' }}>Price: high to low</option>
+      <option value="name_asc" {{ 'selected' if sort_by == 'name_asc' }}>Name</option>
+      <option value="rating_desc" {{ 'selected' if sort_by == 'rating_desc' }}>Rating</option>
+    </select>
+  </div>
+  <div class="col-12 d-flex align-items-center gap-3">
+    <div class="form-check">
+      <input class="form-check-input" id="in_stock" name="in_stock" type="checkbox" value="1" {{ 'checked' if in_stock }}>
+      <label class="form-check-label" for="in_stock">In stock only</label>
+    </div>
+    <input type="hidden" name="page" value="1">
+    <button class="btn btn-danger" type="submit">Search</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('catalog.list_products') }}">Clear</a>
+  </div>
+</form>
+
+{% if products %}
+<div class="table-responsive">
+  <table class="table table-striped align-middle">
+    <thead>
+      <tr>
+        <th>Product</th>
+        <th>Category</th>
+        <th>Shop</th>
+        <th class="text-end">Price</th>
+        <th class="text-end">Stock</th>
+        <th class="text-end">Rating</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for product in products %}
+      <tr>
+        <td>
+          <strong>{{ product.Product_Name }}</strong>
+          {% if product.Description %}
+          <div class="small text-muted">{{ product.Description }}</div>
+          {% endif %}
+        </td>
+        <td>{{ product.Category_Name }}</td>
+        <td>{{ product.Shop_Name }}</td>
+        <td class="text-end">{{ product.Unit_Price }}</td>
+        <td class="text-end">{{ product.Stock_Quantity }}</td>
+        <td class="text-end">{{ product.Avg_Rating }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="text-muted">No products found.</p>
+{% endif %}
 {% endblock %}

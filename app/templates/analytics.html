@@ -1,6 +1,126 @@
 {% extends "base.html" %}
 {% block title %}3.3 Analytics{% endblock %}
 {% block content %}
-<h1 class="h4">3.3 Analytics</h1>
-<div class="alert alert-secondary">TODO - owner: Hung-D UI, Huy SQL (M10)</div>
+<h1 class="h4 mb-4">Performance and sales analytics</h1>
+
+<section class="card mb-4">
+  <div class="card-body">
+    <h2 class="h5 card-title">Top performing shops</h2>
+    <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="from_date">From date</label>
+        <input class="form-control" id="from_date" name="from_date" type="date" value="{{ request.args.get('from_date', '2024-01-01') }}">
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="to_date">To date</label>
+        <input class="form-control" id="to_date" name="to_date" type="date" value="{{ request.args.get('to_date', '2024-12-31') }}">
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="min_revenue">Minimum revenue</label>
+        <input class="form-control" id="min_revenue" name="min_revenue" type="number" min="0" step="1" value="{{ request.args.get('min_revenue', '0') }}">
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="min_orders">Minimum orders</label>
+        <input class="form-control" id="min_orders" name="min_orders" type="number" min="0" step="1" value="{{ request.args.get('min_orders', '0') }}">
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="top_n">Number of shops</label>
+        <input class="form-control" id="top_n" name="top_n" type="number" min="1" value="{{ request.args.get('top_n', '5') }}">
+      </div>
+      <div class="col-12">
+        <button class="btn btn-danger" type="submit">Update top shops</button>
+      </div>
+    </form>
+
+    {% if top_shops %}
+    <div class="table-responsive">
+      <table class="table table-striped align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Shop</th>
+            <th>Owner</th>
+            <th class="text-end">Delivered orders</th>
+            <th class="text-end">Units sold</th>
+            <th class="text-end">Gross revenue</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for shop in top_shops %}
+          <tr>
+            <td>{{ shop.Shop_Name }}</td>
+            <td>{{ shop.Owner_Full_Name }}</td>
+            <td class="text-end">{{ shop.Delivered_Orders }}</td>
+            <td class="text-end">{{ shop.Total_Units_Sold }}</td>
+            <td class="text-end">{{ "{:,.0f}".format(shop.Gross_Revenue) }} VND</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted mb-0">No top-shop results available for these filters.</p>
+    {% endif %}
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <section class="card h-100">
+      <div class="card-body">
+        <h2 class="h5 card-title">Buyer tier comparison</h2>
+        <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+          <div class="col-sm-8">
+            <label class="form-label" for="buyer_id">Buyer ID</label>
+            <input class="form-control" id="buyer_id" name="buyer_id" type="number" min="1" required value="{{ request.args.get('buyer_id', '') }}">
+          </div>
+          <div class="col-sm-4 d-flex align-items-end">
+            <button class="btn btn-danger" type="submit">Compare tier</button>
+          </div>
+        </form>
+
+        {% if buyer_tier_info %}
+        <dl class="row mb-0">
+          <dt class="col-sm-5">Buyer ID</dt>
+          <dd class="col-sm-7">{{ buyer_tier_info.buyer_id }}</dd>
+          <dt class="col-sm-5">Stored tier</dt>
+          <dd class="col-sm-7">{{ buyer_tier_info.stored_tier }}</dd>
+          <dt class="col-sm-5">Calculated tier</dt>
+          <dd class="col-sm-7">{{ buyer_tier_info.calculated_tier }}</dd>
+        </dl>
+        {% elif request.args.get('buyer_id') %}
+        <p class="text-muted mb-0">No buyer found for ID {{ request.args.get('buyer_id') }}.</p>
+        {% else %}
+        <p class="text-muted mb-0">Enter a buyer ID to compare the stored and calculated tiers.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-6">
+    <section class="card h-100">
+      <div class="card-body">
+        <h2 class="h5 card-title">Product net revenue</h2>
+        <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+          <div class="col-sm-6">
+            <label class="form-label" for="net_prod_id">Product ID</label>
+            <input class="form-control" id="net_prod_id" name="net_prod_id" type="number" min="1" required value="{{ request.args.get('net_prod_id', '') }}">
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label" for="net_year">Year</label>
+            <input class="form-control" id="net_year" name="net_year" type="number" min="1" max="9999" required value="{{ request.args.get('net_year', '2024') }}">
+          </div>
+          <div class="col-sm-2 d-flex align-items-end">
+            <button class="btn btn-danger" type="submit">Calculate</button>
+          </div>
+        </form>
+
+        {% if net_revenue is not none %}
+        <p class="mb-0">Net revenue: <strong>{{ "{:,.0f}".format(net_revenue) }} VND</strong></p>
+        {% else %}
+        <p class="text-muted mb-0">Enter a product ID and year to calculate net revenue.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
 {% endblock %}
