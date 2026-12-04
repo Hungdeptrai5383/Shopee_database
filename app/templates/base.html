@@ -54,7 +54,7 @@
       <select name="user_id" class="form-select form-select-sm" style="min-width:230px" onchange="this.form.submit()" aria-label="Acting user">
         <option value="">Select user...</option>
         {% for u in acting_users %}
-        <option value="{{ u.User_ID }}" {{ 'selected' if u.User_ID == acting_user_id }}>{{ u.Name }} ({{ u.Roles }})</option>
+        <option value="{{ u.User_ID }}" {{ 'selected' if u.User_ID == acting_user_id }}>{{ u.Name }} ({{ u.Roles }} &middot; {{ u.Account_Status }})</option>
         {% endfor %}
       </select>
     </form>

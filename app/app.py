@@ -20,6 +20,7 @@ def create_app():
         try:
             users = db.query(
                 "SELECT u.User_ID, CONCAT(u.First_Name,' ',u.Last_Name) AS Name, "
+                "u.Account_Status, "
                 "CONCAT_WS('/', IF(s.User_ID IS NULL, NULL, 'Seller'), "
                 "              IF(a.User_ID IS NULL, NULL, 'Admin')) AS Roles "
                 "FROM USER u "

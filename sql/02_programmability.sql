@@ -610,15 +610,15 @@ DROP PROCEDURE IF EXISTS sp_RecalcBuyerPoints$$
 CREATE PROCEDURE sp_RecalcBuyerPoints(IN p_BuyerID INT)
 BEGIN
   DECLARE v_points BIGINT;
-  DECLARE v_msg VARCHAR(255);
+  DECLARE v_msg VARCHAR(128);
   SELECT COALESCE(SUM(CASE WHEN Order_Status = 'Delivered Successfully' THEN Points_Earned ELSE 0 END), 0)
        - COALESCE(SUM(CASE WHEN Order_Status <> 'Cancelled' THEN Points_Redeemed ELSE 0 END), 0)
     INTO v_points
   FROM ORDERS WHERE Buyer_ID = p_BuyerID;
 
   IF v_points < 0 THEN
-    SET v_msg = CONCAT('Reward_Points for buyer ', p_BuyerID,
-                       ' would become negative (', v_points, '): redeemed points exceed earned points');
+    SET v_msg = LEFT(CONCAT('Reward_Points for buyer ', p_BuyerID,
+                       ' would become negative (', v_points, '): redeemed points exceed earned points'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 
@@ -645,10 +645,10 @@ FOR EACH ROW
 BEGIN
   DECLARE v_acct   VARCHAR(10);
   DECLARE v_points INT;
-  DECLARE v_msg    VARCHAR(255);
+  DECLARE v_msg    VARCHAR(128);
 
   IF NEW.Order_Status <> 'Pending' THEN
-    SET v_msg = CONCAT('A new order must start as Pending (received ''', NEW.Order_Status, ''')');
+    SET v_msg = LEFT(CONCAT('A new order must start as Pending (received ''', NEW.Order_Status, ''')'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 
@@ -658,13 +658,13 @@ BEGIN
     WHERE b.User_ID = NEW.Buyer_ID;
 
     IF v_acct IS NOT NULL AND v_acct <> 'Active' THEN
-      SET v_msg = CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
-                         NEW.Buyer_ID, ' is ', v_acct, ')');
+      SET v_msg = LEFT(CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
+                         NEW.Buyer_ID, ' is ', v_acct, ')'), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
     IF NEW.Points_Redeemed > v_points THEN
-      SET v_msg = CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
-                         ') exceeds the buyer''s available Reward_Points (', v_points, ')');
+      SET v_msg = LEFT(CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
+                         ') exceeds the buyer''s available Reward_Points (', v_points, ')'), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
   END IF;
@@ -685,10 +685,10 @@ BEGIN
   DECLARE v_points INT;
   DECLARE v_items  INT;
   DECLARE v_latest VARCHAR(20);
-  DECLARE v_msg    VARCHAR(255);
+  DECLARE v_msg    VARCHAR(128);
 
   IF NEW.Buyer_ID <> OLD.Buyer_ID OR NEW.Seller_ID <> OLD.Seller_ID THEN
-    SET v_msg = CONCAT('Buyer_ID and Seller_ID of order ', OLD.Order_ID, ' cannot be changed');
+    SET v_msg = LEFT(CONCAT('Buyer_ID and Seller_ID of order ', OLD.Order_ID, ' cannot be changed'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 
@@ -696,20 +696,20 @@ BEGIN
   -- Pending -> Processing -> In Transit -> Delivered Successfully; Cancelled only from Pending/Processing
   IF NEW.Order_Status <> OLD.Order_Status THEN
     IF OLD.Order_Status IN ('Delivered Successfully', 'Cancelled') THEN
-      SET v_msg = CONCAT('Order ', OLD.Order_ID, ' is ''', OLD.Order_Status,
-                         ''' (final) and cannot change to ''', NEW.Order_Status, '''');
+      SET v_msg = LEFT(CONCAT('Order ', OLD.Order_ID, ' is ''', OLD.Order_Status,
+                         ''' (final) and cannot change to ''', NEW.Order_Status, ''''), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     ELSEIF NEW.Order_Status = 'Cancelled' THEN
       IF OLD.Order_Status NOT IN ('Pending', 'Processing') THEN
-        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' cannot be cancelled: it is already ''',
-                           OLD.Order_Status, ''' (only Pending or Processing orders can be cancelled)');
+        SET v_msg = LEFT(CONCAT('Order ', OLD.Order_ID, ' cannot be cancelled: it is already ''',
+                           OLD.Order_Status, ''' (only Pending or Processing orders can be cancelled)'), 128);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
       END IF;
     ELSEIF NOT ((OLD.Order_Status = 'Pending'    AND NEW.Order_Status = 'Processing')
              OR (OLD.Order_Status = 'Processing' AND NEW.Order_Status = 'In Transit')
              OR (OLD.Order_Status = 'In Transit' AND NEW.Order_Status = 'Delivered Successfully')) THEN
-      SET v_msg = CONCAT('Invalid status change for order ', OLD.Order_ID, ': ''', OLD.Order_Status,
-                         ''' -> ''', NEW.Order_Status, '''');
+      SET v_msg = LEFT(CONCAT('Invalid status change for order ', OLD.Order_ID, ': ''', OLD.Order_Status,
+                         ''' -> ''', NEW.Order_Status, ''''), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 
@@ -717,7 +717,7 @@ BEGIN
     IF NEW.Order_Status = 'Processing' THEN
       SELECT COUNT(*) INTO v_items FROM HAS_ITEM WHERE Order_ID = OLD.Order_ID;
       IF v_items = 0 THEN
-        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' has no items and cannot move to Processing');
+        SET v_msg = LEFT(CONCAT('Order ', OLD.Order_ID, ' has no items and cannot move to Processing'), 128);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
       END IF;
     END IF;
@@ -728,8 +728,8 @@ BEGIN
       FROM DELIVERY_TRACKING WHERE Order_ID = OLD.Order_ID
       ORDER BY Status_Timestamp DESC, Tracking_ID DESC LIMIT 1;
       IF v_latest IS NULL OR v_latest <> 'Delivered' THEN
-        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' cannot be Delivered Successfully: latest tracking status is ',
-                           IFNULL(CONCAT('''', v_latest, ''''), 'missing'));
+        SET v_msg = LEFT(CONCAT('Order ', OLD.Order_ID, ' cannot be Delivered Successfully: latest tracking status is ',
+                           IFNULL(CONCAT('''', v_latest, ''''), 'missing')), 128);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
       END IF;
     END IF;
@@ -738,8 +738,8 @@ BEGIN
   -- Points redemption (constraint 5)
   IF NEW.Points_Redeemed <> OLD.Points_Redeemed THEN
     IF OLD.Order_Status <> 'Pending' THEN
-      SET v_msg = CONCAT('Points_Redeemed of order ', OLD.Order_ID,
-                         ' can only be changed while the order is Pending (status: ''', OLD.Order_Status, ''')');
+      SET v_msg = LEFT(CONCAT('Points_Redeemed of order ', OLD.Order_ID,
+                         ' can only be changed while the order is Pending (status: ''', OLD.Order_Status, ''')'), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
     SELECT u.Account_Status, b.Reward_Points INTO v_acct, v_points
@@ -747,13 +747,13 @@ BEGIN
     WHERE b.User_ID = NEW.Buyer_ID;
 
     IF NEW.Points_Redeemed > OLD.Points_Redeemed AND v_acct <> 'Active' THEN
-      SET v_msg = CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
-                         NEW.Buyer_ID, ' is ', v_acct, ')');
+      SET v_msg = LEFT(CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
+                         NEW.Buyer_ID, ' is ', v_acct, ')'), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
     IF NEW.Points_Redeemed > v_points + OLD.Points_Redeemed THEN
-      SET v_msg = CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
-                         ') exceeds the buyer''s available Reward_Points (', v_points + OLD.Points_Redeemed, ')');
+      SET v_msg = LEFT(CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
+                         ') exceeds the buyer''s available Reward_Points (', v_points + OLD.Points_Redeemed, ')'), 128);
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
   END IF;
@@ -794,6 +794,13 @@ BEGIN
   CALL sp_RecalcBuyerPoints(NEW.Buyer_ID);
 END$$
 
+DROP TRIGGER IF EXISTS trg_orders_ad_points$$
+CREATE TRIGGER trg_orders_ad_points AFTER DELETE ON ORDERS
+FOR EACH ROW
+BEGIN
+  CALL sp_RecalcBuyerPoints(OLD.Buyer_ID);
+END$$
+
 -- ---------------------------------------------------------------------
 -- HAS_ITEM / USE_VOUCHER: any change re-derives the parent order.
 -- "Touching" the order fires the ORDERS BEFORE/AFTER UPDATE triggers above.
@@ -831,7 +838,7 @@ BEGIN
   DECLARE v_odate  DATE;
   DECLARE v_start  DATE;
   DECLARE v_end    DATE;
-  DECLARE v_msg    VARCHAR(255);
+  DECLARE v_msg    VARCHAR(128);
 
   SELECT Order_Status, DATE(Order_Date) INTO v_status, v_odate
   FROM ORDERS WHERE Order_ID = NEW.Order_ID;
@@ -839,13 +846,13 @@ BEGIN
   FROM PROMOTION WHERE Promotion_ID = NEW.Promotion_ID;
 
   IF v_status IS NOT NULL AND v_status <> 'Pending' THEN
-    SET v_msg = CONCAT('A voucher can only be applied to a Pending order (order ',
-                       NEW.Order_ID, ' is ''', v_status, ''')');
+    SET v_msg = LEFT(CONCAT('A voucher can only be applied to a Pending order (order ',
+                       NEW.Order_ID, ' is ''', v_status, ''')'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
   IF v_odate IS NOT NULL AND v_start IS NOT NULL AND (v_odate < v_start OR v_odate > v_end) THEN
-    SET v_msg = CONCAT('Promotion ', NEW.Promotion_ID, ' is valid ', v_start, ' to ', v_end,
-                       ' and cannot be used on order ', NEW.Order_ID, ' dated ', v_odate);
+    SET v_msg = LEFT(CONCAT('Promotion ', NEW.Promotion_ID, ' is valid ', v_start, ' to ', v_end,
+                       ' and cannot be used on order ', NEW.Order_ID, ' dated ', v_odate), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$
@@ -872,11 +879,11 @@ DROP PROCEDURE IF EXISTS sp_CheckTrackingTimestamp$$
 CREATE PROCEDURE sp_CheckTrackingTimestamp(IN p_OrderID INT, IN p_Timestamp DATETIME)
 BEGIN
   DECLARE v_odate DATETIME;
-  DECLARE v_msg   VARCHAR(255);
+  DECLARE v_msg   VARCHAR(128);
   SELECT Order_Date INTO v_odate FROM ORDERS WHERE Order_ID = p_OrderID;
   IF v_odate IS NOT NULL AND p_Timestamp < v_odate THEN
-    SET v_msg = CONCAT('Status_Timestamp (', p_Timestamp, ') is earlier than Order_Date (',
-                       v_odate, ') of order ', p_OrderID);
+    SET v_msg = LEFT(CONCAT('Status_Timestamp (', p_Timestamp, ') is earlier than Order_Date (',
+                       v_odate, ') of order ', p_OrderID), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$
