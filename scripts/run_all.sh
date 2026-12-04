@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 # Rebuilds the whole database from scratch: 01 -> 02 -> 03 -> 04.
@@ -28,7 +27,6 @@ MYSQL=(
     -P "$DB_PORT"
     -u "$DB_USER"
     --default-character-set=utf8mb4
-    "$DB_NAME"
 )
 
 "$ROOT/scripts/build_sql.sh"
