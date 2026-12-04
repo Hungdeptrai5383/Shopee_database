@@ -1,79 +1,133 @@
 {% extends "base.html" %}
 {% block title %}3.2 Catalog list{% endblock %}
 {% block content %}
-<h1 class="h4 mb-4">Product catalog</h1>
+<div class="page-head d-flex justify-content-between align-items-end mb-3">
+  <div>
+    <h1>Product catalog</h1>
+    <p>Browse, search and manage listings</p>
+  </div>
+  <a href="{{ url_for('product_form.new') }}" class="btn btn-brand">+ Add product</a>
+</div>
 
-<form class="row g-3 mb-4" method="get" action="{{ url_for('catalog.list_products') }}">
-  <div class="col-md-4">
-    <label class="form-label" for="keyword">Search</label>
-    <input class="form-control" id="keyword" name="keyword" value="{{ keyword or '' }}" placeholder="Product or shop">
-  </div>
-  <div class="col-md-2">
-    <label class="form-label" for="category_id">Category ID</label>
-    <input class="form-control" id="category_id" name="category_id" type="number" min="1" value="{{ category_id or '' }}">
-  </div>
-  <div class="col-md-2">
-    <label class="form-label" for="min_price">Min price</label>
-    <input class="form-control" id="min_price" name="min_price" type="number" min="0" step="1" value="{{ min_price if min_price is not none else '' }}">
-  </div>
-  <div class="col-md-2">
-    <label class="form-label" for="max_price">Max price</label>
-    <input class="form-control" id="max_price" name="max_price" type="number" min="0" step="1" value="{{ max_price if max_price is not none else '' }}">
-  </div>
-  <div class="col-md-2">
-    <label class="form-label" for="sort_by">Sort by</label>
-    <select class="form-select" id="sort_by" name="sort_by">
-      <option value="newest" {{ 'selected' if sort_by == 'newest' }}>Newest</option>
-      <option value="price_asc" {{ 'selected' if sort_by == 'price_asc' }}>Price: low to high</option>
-      <option value="price_desc" {{ 'selected' if sort_by == 'price_desc' }}>Price: high to low</option>
-      <option value="name_asc" {{ 'selected' if sort_by == 'name_asc' }}>Name</option>
-      <option value="rating_desc" {{ 'selected' if sort_by == 'rating_desc' }}>Rating</option>
-    </select>
-  </div>
-  <div class="col-12 d-flex align-items-center gap-3">
-    <div class="form-check">
-      <input class="form-check-input" id="in_stock" name="in_stock" type="checkbox" value="1" {{ 'checked' if in_stock }}>
-      <label class="form-check-label" for="in_stock">In stock only</label>
+<form class="card-clean p-3 mb-3" method="get" action="{{ url_for('catalog.list_products') }}">
+  <div class="row g-3 align-items-end">
+    <div class="col-lg-4">
+      <label class="form-label" for="keyword">Search</label>
+      <input class="form-control" id="keyword" name="keyword" value="{{ keyword or '' }}" placeholder="Product name, description or shop">
     </div>
-    <input type="hidden" name="page" value="1">
-    <button class="btn btn-danger" type="submit">Search</button>
-    <a class="btn btn-outline-secondary" href="{{ url_for('catalog.list_products') }}">Clear</a>
+    <div class="col-lg-2 col-md-4">
+      <label class="form-label" for="category_id">Category ID</label>
+      <input class="form-control" id="category_id" name="category_id" type="number" min="1" value="{{ category_id or '' }}" placeholder="Any">
+    </div>
+    <div class="col-lg-3 col-md-4">
+      <label class="form-label" for="min_price">Min price (₫)</label>
+      <input class="form-control" id="min_price" name="min_price" type="number" min="0" step="1" value="{{ min_price if min_price is not none else '' }}" placeholder="0">
+    </div>
+    <div class="col-lg-3 col-md-4">
+      <label class="form-label" for="max_price">Max price (₫)</label>
+      <input class="form-control" id="max_price" name="max_price" type="number" min="0" step="1" value="{{ max_price if max_price is not none else '' }}" placeholder="Any">
+    </div>
+    <div class="col-lg-3 col-md-6">
+      <label class="form-label" for="sort_by">Sort by</label>
+      <select class="form-select" id="sort_by" name="sort_by">
+        <option value="newest" {{ 'selected' if sort_by == 'newest' }}>Newest</option>
+        <option value="price_asc" {{ 'selected' if sort_by == 'price_asc' }}>Price: low to high</option>
+        <option value="price_desc" {{ 'selected' if sort_by == 'price_desc' }}>Price: high to low</option>
+        <option value="name_asc" {{ 'selected' if sort_by == 'name_asc' }}>Name</option>
+        <option value="rating_desc" {{ 'selected' if sort_by == 'rating_desc' }}>Rating</option>
+      </select>
+    </div>
+    <div class="col-lg-9 col-md-6 d-flex align-items-center gap-3">
+      <div class="form-check mb-0">
+        <input class="form-check-input" id="in_stock" name="in_stock" type="checkbox" value="1" {{ 'checked' if in_stock }}>
+        <label class="form-check-label" for="in_stock">In stock only</label>
+      </div>
+      <input type="hidden" name="page" value="1">
+      <button class="btn btn-brand ms-auto" type="submit">Search</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('catalog.list_products') }}">Clear</a>
+    </div>
   </div>
 </form>
 
 {% if products %}
-<div class="table-responsive">
-  <table class="table table-striped align-middle">
-    <thead>
-      <tr>
-        <th>Product</th>
-        <th>Category</th>
-        <th>Shop</th>
-        <th class="text-end">Price</th>
-        <th class="text-end">Stock</th>
-        <th class="text-end">Rating</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for product in products %}
-      <tr>
-        <td>
-          <strong>{{ product.Product_Name }}</strong>
-          {% if product.Description %}
-          <div class="small text-muted">{{ product.Description }}</div>
-          {% endif %}
-        </td>
-        <td>{{ product.Category_Name }}</td>
-        <td>{{ product.Shop_Name }}</td>
-        <td class="text-end">{{ product.Unit_Price }}</td>
-        <td class="text-end">{{ product.Stock_Quantity }}</td>
-        <td class="text-end">{{ product.Avg_Rating }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+{% set qs = {'keyword': keyword or '', 'category_id': category_id or '', 'min_price': (min_price|int) if min_price is not none else '', 'max_price': (max_price|int) if max_price is not none else '', 'sort_by': sort_by, 'in_stock': 1 if in_stock else ''} %}
+<div class="card-clean overflow-hidden">
+  <div class="px-3 py-2 border-bottom">
+    <small class="text-muted">Page {{ page }} &middot; {{ products|length }} product{{ '' if products|length == 1 else 's' }} shown{% if products[0].Total_Count is defined %} of <b>{{ products[0].Total_Count }}</b>{% endif %}</small>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Category</th>
+          <th>Shop</th>
+          <th class="text-end">Price</th>
+          <th class="text-center">Stock</th>
+          <th>Rating</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+        <tr>
+          <td>
+            <div class="pname">{{ product.Product_Name }}</div>
+            {% if product.Description %}<div class="pdesc">{{ product.Description }}</div>{% endif %}
+          </td>
+          <td><span class="tag">{{ product.Category_Name }}</span></td>
+          <td>{{ product.Shop_Name }}</td>
+          <td class="text-end price">{{ "{:,.0f}".format(product.Unit_Price) }} ₫</td>
+          <td class="text-center">
+            {% if product.Stock_Quantity == 0 %}
+              <span class="badge-stock out">Out of stock</span>
+            {% elif product.Stock_Quantity <= 5 %}
+              <span class="badge-stock low">Only {{ product.Stock_Quantity }} left</span>
+            {% else %}
+              <span class="badge-stock in">{{ product.Stock_Quantity }} in stock</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if product.Avg_Rating and product.Avg_Rating > 0 %}
+              {% set full = product.Avg_Rating|round(0, 'common')|int %}
+              <span class="stars">{{ '★' * full }}{{ '☆' * (5 - full) }}</span>
+              <small class="text-muted">{{ "%.1f"|format(product.Avg_Rating) }}</small>
+            {% else %}
+              <span class="text-muted small">No reviews</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('product_form.edit', product_id=product.Product_ID) }}">Edit</a>
+            <form class="d-inline" method="post" action="{{ url_for('catalog.delete_product') }}"
+                  data-confirm="Delete product #{{ product.Product_ID }} ({{ product.Product_Name }})?"
+                  onsubmit="return confirm(this.dataset.confirm);">
+              <input type="hidden" name="product_id" value="{{ product.Product_ID }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="p-3 d-flex justify-content-center">
+    <ul class="pagination mb-0">
+      <li class="page-item {{ 'disabled' if page <= 1 }}">
+        <a class="page-link" href="{{ url_for('catalog.list_products', page=page-1, **qs) }}">&lsaquo; Previous</a>
+      </li>
+      <li class="page-item active"><span class="page-link" style="background:var(--brand);border-color:var(--brand);color:#fff">{{ page }}</span></li>
+      <li class="page-item {{ 'disabled' if products|length < 10 }}">
+        <a class="page-link" href="{{ url_for('catalog.list_products', page=page+1, **qs) }}">Next &rsaquo;</a>
+      </li>
+    </ul>
+  </div>
 </div>
 {% else %}
-<p class="text-muted">No products found.</p>
+<div class="card-clean p-5 text-center">
+  <div class="fs-1">🔍</div>
+  <h2 class="h5">No products found</h2>
+  <p class="text-muted mb-3">Try changing or clearing your filters.</p>
+  <a class="btn btn-outline-secondary" href="{{ url_for('catalog.list_products') }}">Clear filters</a>
+</div>
 {% endif %}
 {% endblock %}

@@ -4,14 +4,17 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="h4 mb-0">
-    {% if mode == 'edit' and product %}
-      3.1 Edit Product <span class="badge bg-secondary">#{{ product.Product_ID }}</span>
-    {% else %}
-      3.1 Create New Product
-    {% endif %}
-  </h1>
+<div class="page-head d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1>
+      {% if mode == 'edit' and product %}
+        Edit product <span class="badge bg-secondary align-middle fs-6">#{{ product.Product_ID }}</span>
+      {% else %}
+        Create new product
+      {% endif %}
+    </h1>
+    <p>Fields marked * are required</p>
+  </div>
 
   <div class="d-flex align-items-center gap-2">
     {% if products %}
@@ -25,13 +28,13 @@
       {% endfor %}
     </select>
     {% endif %}
-    <a href="{{ url_for('product_form.new') }}" class="btn btn-sm btn-outline-primary text-nowrap">+ New Product</a>
+    <a href="{{ url_for('product_form.new') }}" class="btn btn-sm btn-outline-secondary text-nowrap">+ New Product</a>
   </div>
 </div>
 
 {% if not acting_user_id %}
-<div class="alert alert-warning py-2 small" role="alert">
-  No <strong>Acting user</strong> selected in the navbar. Select a Seller or Admin to supply <code>p_RequesterID</code>.
+<div class="alert alert-warning py-2" role="alert">
+  ⚠️ No <strong>Acting user</strong> selected at the top right. Select a Seller or Admin to supply <code>p_RequesterID</code>.
 </div>
 {% endif %}
 
@@ -120,7 +123,7 @@
           {% endif %}
 
           <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-danger">
+            <button type="submit" class="btn btn-brand px-4">
               {% if mode == 'edit' %}Save Changes{% else %}Create Product{% endif %}
             </button>
             <a href="{{ url_for('catalog.list_products') }}" class="btn btn-outline-secondary">Back to Catalog</a>
@@ -147,7 +150,7 @@
     </div>
 
     <div class="card border-danger shadow-sm">
-      <div class="card-header bg-danger text-white fw-semibold">Delete Product</div>
+      <div class="card-header bg-white text-danger fw-semibold border-danger">Danger zone &middot; Delete product</div>
       <div class="card-body small">
         <p class="mb-3">
           Calls <code>sp_DeleteProduct</code>. Deletion is blocked if the product appears in orders or reviews (set Stock to 0 instead).

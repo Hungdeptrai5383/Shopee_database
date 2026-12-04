@@ -1,11 +1,33 @@
 {% extends "base.html" %}
 {% block content %}
-<h1 class="h3">Shopee Vietnam Marketplace - Group 7</h1>
-<p class="text-muted">Database Systems, Assignment 2.</p>
-<ul>
-  <li><a href="{{ url_for('catalog.list_products') }}">3.2 Catalog list</a></li>
-  <li><a href="{{ url_for('product_form.new') }}">3.1 Product form</a></li>
-  <li><a href="{{ url_for('analytics.dashboard') }}">3.3 Analytics</a></li>
-  <li><a href="/health">Database connection check</a></li>
-</ul>
+<div class="page-head mb-4">
+  <h1>Shopee Vietnam Marketplace</h1>
+  <p>Database Systems, Assignment 2 &middot; Group 7</p>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-4">
+    <a class="card-clean d-block p-4 text-decoration-none text-reset h-100" href="{{ url_for('catalog.list_products') }}">
+      <div class="stat-label">Screen 3.2</div>
+      <div class="stat-value">Catalog list</div>
+      <p class="text-muted mb-0">Search, filter and sort products. Edit or delete a listing.</p>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a class="card-clean d-block p-4 text-decoration-none text-reset h-100" href="{{ url_for('product_form.new') }}">
+      <div class="stat-label">Screen 3.1</div>
+      <div class="stat-value">Product form</div>
+      <p class="text-muted mb-0">Create, edit or delete a product.</p>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a class="card-clean d-block p-4 text-decoration-none text-reset h-100" href="{{ url_for('analytics.dashboard') }}">
+      <div class="stat-label">Screen 3.3</div>
+      <div class="stat-value">Analytics</div>
+      <p class="text-muted mb-0">Top shops, buyer tiers and product net revenue.</p>
+    </a>
+  </div>
+</div>
+
+<p class="mt-4 mb-0"><a class="text-muted small" href="/health">Database connection check</a></p>
 {% endblock %}
