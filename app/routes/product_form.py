@@ -14,16 +14,22 @@ import db
 
 bp = Blueprint("product_form", __name__, url_prefix="/products")
 
+MAX_UNIT_PRICE = 999_999_999_999_999   # DECIMAL(15,0)
+MAX_INT32 = 2_147_483_647              # MySQL signed INT
 
-def _parse_int(raw):
+
+def _parse_int(raw, label="Value", max_val=MAX_INT32):
     """Parse an integer form value -> (int_or_None, error_or_None)."""
     text = (raw or "").strip()
     if not text:
         return None, None
     try:
-        return int(text), None
+        val = int(text)
     except ValueError:
-        return None, f"Invalid integer value: '{text}'."
+        return None, f"{label} must be a valid integer (received '{text}')."
+    if max_val is not None and abs(val) > max_val:
+        return None, f"{label} is out of allowed numeric range (received '{text}')."
+    return val, None
 
 
 def _safe_next_url(candidate, fallback):
@@ -39,7 +45,7 @@ def _load_lookups():
         "       CONCAT(u.First_Name, ' ', u.Last_Name) AS Owner_Name, "
         "       u.Account_Status "
         "FROM SELLER s "
-        "JOIN USERS u ON u.User_ID = s.User_ID "
+        "JOIN USER u ON u.User_ID = s.User_ID "
         "ORDER BY s.Shop_Name"
     )
     categories = db.query(
@@ -75,7 +81,7 @@ def _load_product(product_id):
         "       u.Account_Status AS Seller_Status "
         "FROM PRODUCT p "
         "JOIN SELLER s ON s.User_ID = p.Seller_ID "
-        "JOIN USERS u ON u.User_ID = s.User_ID "
+        "JOIN USER u ON u.User_ID = s.User_ID "
         "WHERE p.Product_ID = %s",
         (product_id,),
     )
@@ -90,30 +96,23 @@ def _load_product(product_id):
 
 @bp.route("/new", methods=["GET", "POST"])
 def new():
-    sellers, categories, products = _load_lookups()
     acting_user_id = session.get("acting_user_id")
-    default_seller = (
-        str(acting_user_id)
-        if acting_user_id in {s["User_ID"] for s in sellers}
-        else ""
+    fields = (
+        "Product_Name",
+        "Unit_Price",
+        "Stock_Quantity",
+        "Description",
+        "Seller_ID",
+        "Category_ID",
+        "Image_URL",
     )
 
-    form_data = {
-        "Product_Name": "",
-        "Unit_Price": "",
-        "Stock_Quantity": "0",
-        "Description": "",
-        "Seller_ID": default_seller,
-        "Category_ID": "",
-        "Image_URL": "",
-    }
-
     if request.method == "POST":
-        form_data = {k: request.form.get(k, "") for k in form_data}
-        seller_id, e1 = _parse_int(form_data["Seller_ID"])
-        category_id, e2 = _parse_int(form_data["Category_ID"])
-        unit_price, e3 = _parse_int(form_data["Unit_Price"])
-        stock_qty, e4 = _parse_int(form_data["Stock_Quantity"])
+        form_data = {k: request.form.get(k, "") for k in fields}
+        seller_id, e1 = _parse_int(form_data["Seller_ID"], "Seller_ID")
+        category_id, e2 = _parse_int(form_data["Category_ID"], "Category_ID")
+        unit_price, e3 = _parse_int(form_data["Unit_Price"], "Unit_Price", MAX_UNIT_PRICE)
+        stock_qty, e4 = _parse_int(form_data["Stock_Quantity"], "Stock_Quantity")
 
         errors = [e for e in (e1, e2, e3, e4) if e]
         if errors:
@@ -146,6 +145,24 @@ def new():
             except db.DBError as err:
                 flash(str(err), "danger")
 
+        sellers, categories, products = _load_lookups()
+    else:
+        sellers, categories, products = _load_lookups()
+        default_seller = (
+            str(acting_user_id)
+            if acting_user_id in {s["User_ID"] for s in sellers}
+            else ""
+        )
+        form_data = {
+            "Product_Name": "",
+            "Unit_Price": "",
+            "Stock_Quantity": "0",
+            "Description": "",
+            "Seller_ID": default_seller,
+            "Category_ID": "",
+            "Image_URL": "",
+        }
+
     return render_template(
         "product_form.html",
         mode="new",
@@ -160,27 +177,14 @@ def new():
 
 @bp.route("/<int:product_id>/edit", methods=["GET", "POST"])
 def edit(product_id):
-    product, images = _load_product(product_id)
-    if not product:
-        flash(f"Product_ID {product_id} does not exist.", "danger")
-        return redirect(url_for("product_form.new"))
-
-    sellers, categories, products = _load_lookups()
     acting_user_id = session.get("acting_user_id")
-
-    form_data = {
-        "Product_Name": product["Product_Name"],
-        "Unit_Price": str(int(product["Unit_Price"])),
-        "Stock_Quantity": str(product["Stock_Quantity"]),
-        "Description": product["Description"] or "",
-        "Category_ID": str(product["Category_ID"]),
-    }
+    fields = ("Product_Name", "Unit_Price", "Stock_Quantity", "Description", "Category_ID")
 
     if request.method == "POST":
-        form_data = {k: request.form.get(k, "") for k in form_data}
-        category_id, e1 = _parse_int(form_data["Category_ID"])
-        unit_price, e2 = _parse_int(form_data["Unit_Price"])
-        stock_qty, e3 = _parse_int(form_data["Stock_Quantity"])
+        form_data = {k: request.form.get(k, "") for k in fields}
+        category_id, e1 = _parse_int(form_data["Category_ID"], "Category_ID")
+        unit_price, e2 = _parse_int(form_data["Unit_Price"], "Unit_Price", MAX_UNIT_PRICE)
+        stock_qty, e3 = _parse_int(form_data["Stock_Quantity"], "Stock_Quantity")
 
         errors = [e for e in (e1, e2, e3) if e]
         if errors:
@@ -205,6 +209,24 @@ def edit(product_id):
             except db.DBError as err:
                 flash(str(err), "danger")
 
+        product, images = _load_product(product_id)
+        if not product:
+            return redirect(url_for("product_form.new"))
+    else:
+        product, images = _load_product(product_id)
+        if not product:
+            flash(f"Product_ID {product_id} does not exist.", "danger")
+            return redirect(url_for("product_form.new"))
+
+        form_data = {
+            "Product_Name": product["Product_Name"],
+            "Unit_Price": str(int(product["Unit_Price"])),
+            "Stock_Quantity": str(product["Stock_Quantity"]),
+            "Description": product["Description"] or "",
+            "Category_ID": str(product["Category_ID"]),
+        }
+
+    sellers, categories, products = _load_lookups()
     return render_template(
         "product_form.html",
         mode="edit",

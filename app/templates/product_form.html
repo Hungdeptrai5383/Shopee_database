@@ -87,20 +87,20 @@
             <div class="col-md-6">
               <label for="Unit_Price" class="form-label fw-semibold">Unit Price (VND) <span class="text-danger">*</span></label>
               <input type="number" class="form-control" id="Unit_Price" name="Unit_Price"
-                     min="1" step="1" required value="{{ form_data.Unit_Price }}">
-              <div class="invalid-feedback">Unit price must be an integer greater than 0.</div>
+                     min="1" max="999999999999999" step="1" required value="{{ form_data.Unit_Price }}">
+              <div class="invalid-feedback">Unit price must be a whole number greater than 0.</div>
             </div>
 
             <div class="col-md-6">
               <label for="Stock_Quantity" class="form-label fw-semibold">Stock Quantity <span class="text-danger">*</span></label>
               <div class="input-group">
                 <input type="number" class="form-control" id="Stock_Quantity" name="Stock_Quantity"
-                       min="0" step="1" required value="{{ form_data.Stock_Quantity }}">
+                       min="0" max="2147483647" step="1" required value="{{ form_data.Stock_Quantity }}">
                 {% if mode == 'edit' %}
                 <button type="button" class="btn btn-outline-secondary" id="setStockZeroBtn"
                         title="Set stock to 0 to discontinue instead of deleting">Set to 0</button>
                 {% endif %}
-                <div class="invalid-feedback">Stock quantity must be an integer &ge; 0.</div>
+                <div class="invalid-feedback">Stock quantity must be a whole number &ge; 0.</div>
               </div>
             </div>
           </div>
@@ -195,17 +195,20 @@
   });
 
   form.addEventListener("submit", function (event) {
+    const wholeNum = /^\d+$/;
     if (nameEl) {
       const len = nameEl.value.trim().length;
       nameEl.setCustomValidity(len === 0 || len > 200 ? "Product name is required." : "");
     }
     if (priceEl) {
-      const v = Number(priceEl.value);
-      priceEl.setCustomValidity(!priceEl.value.trim() || !Number.isInteger(v) || v <= 0 ? "Invalid price." : "");
+      const raw = priceEl.value.trim();
+      const v = Number(raw);
+      priceEl.setCustomValidity(!wholeNum.test(raw) || v <= 0 || v > 999999999999999 ? "Invalid price." : "");
     }
     if (stockEl) {
-      const v = Number(stockEl.value);
-      stockEl.setCustomValidity(stockEl.value.trim() === "" || !Number.isInteger(v) || v < 0 ? "Invalid stock." : "");
+      const raw = stockEl.value.trim();
+      const v = Number(raw);
+      stockEl.setCustomValidity(!wholeNum.test(raw) || v < 0 || v > 2147483647 ? "Invalid stock." : "");
     }
 
     if (!form.checkValidity()) {
