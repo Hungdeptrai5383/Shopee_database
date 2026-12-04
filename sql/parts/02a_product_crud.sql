@@ -5,16 +5,17 @@
 -- VALIDATION SUMMARY (all raise SIGNAL SQLSTATE '45000', <= 128 chars):
 --   sp_InsertProduct : Requester active & (owning seller or Admin);
 --                      Seller exists & Active; Category exists;
---                      Product_Name non-empty & unique per seller;
---                      Unit_Price > 0; Stock_Quantity >= 0.
+--                      Product_Name 1..200 chars & unique per seller;
+--                      Unit_Price > 0; Stock_Quantity >= 0;
+--                      optional Image_URL <= 500 chars.
 --   sp_UpdateProduct : Product exists; Requester active & (owner or Admin);
---                      Category exists; Product_Name non-empty & unique per
---                      seller; Unit_Price > 0; Stock_Quantity >= 0.
+--                      Category exists; Product_Name 1..200 chars & unique
+--                      per seller; Unit_Price > 0; Stock_Quantity >= 0.
 --                      (Seller_ID is immutable; no reserved-stock check per D2.)
 --   sp_DeleteProduct : Product exists; Requester active & (owner or Admin);
---                      Blocked if referenced by ORDER_ITEM or REVIEW (advise
+--                      Blocked if referenced by HAS_ITEM or REVIEW (advise
 --                      setting Stock_Quantity = 0). Otherwise deletes
---                      CART_ITEM, PRODUCT_IMAGE, INSPECT, PRODUCT atomically.
+--                      CONTAINS, PRODUCT_IMAGE, INSPECT, PRODUCT atomically.
 -- =====================================================================
 
 DROP PROCEDURE IF EXISTS sp_InsertProduct;
@@ -30,14 +31,16 @@ CREATE PROCEDURE sp_InsertProduct(
   IN  p_RequesterID    INT,
   IN  p_SellerID       INT,
   IN  p_CategoryID     INT,
-  IN  p_ProductName    VARCHAR(200),
+  IN  p_ProductName    TEXT,
   IN  p_UnitPrice      DECIMAL(15,0),
   IN  p_StockQuantity  INT,
   IN  p_Description    TEXT,
-  IN  p_ImageURL       VARCHAR(500),
+  IN  p_ImageURL       TEXT,
   OUT p_NewProductID   INT
 )
 BEGIN
+  DECLARE v_NameLen         INT;
+  DECLARE v_ImgLen          INT;
   DECLARE v_CleanName       VARCHAR(200);
   DECLARE v_CleanImageURL   VARCHAR(500);
   DECLARE v_CleanDesc       TEXT;
@@ -50,7 +53,7 @@ BEGIN
 
   SET p_NewProductID = NULL;
 
-  -- 1. Authorization: active owning seller or active administrator
+  -- 1. Requester must exist and be Active
   IF p_RequesterID IS NULL THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'Unauthorized: Acting user (RequesterID) is required.';
@@ -58,13 +61,11 @@ BEGIN
 
   SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
     INTO v_RequesterStatus, v_IsAdmin
-  FROM USERS u
+  FROM USER u
   LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
   WHERE u.User_ID = p_RequesterID;
 
-  IF v_RequesterStatus IS NULL
-     OR v_RequesterStatus <> 'Active'
-     OR (p_RequesterID <> COALESCE(p_SellerID, -1) AND v_IsAdmin = 0) THEN
+  IF v_RequesterStatus IS NULL OR v_RequesterStatus <> 'Active' THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can create a product.';
   END IF;
@@ -78,7 +79,7 @@ BEGIN
   SELECT u.Account_Status
     INTO v_SellerStatus
   FROM SELLER s
-  JOIN USERS u ON u.User_ID = s.User_ID
+  JOIN USER u ON u.User_ID = s.User_ID
   WHERE s.User_ID = p_SellerID;
 
   IF v_SellerStatus IS NULL OR v_SellerStatus <> 'Active' THEN
@@ -88,7 +89,13 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
   END IF;
 
-  -- 3. Category must exist
+  -- 3. Authorization: requester must be the owning seller or an administrator
+  IF p_RequesterID <> p_SellerID AND v_IsAdmin = 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can create a product.';
+  END IF;
+
+  -- 4. Category must exist
   IF p_CategoryID IS NULL
      OR NOT EXISTS (SELECT 1 FROM CATEGORY WHERE Category_ID = p_CategoryID) THEN
     SET v_ErrMsg = LEFT(CONCAT(
@@ -97,12 +104,25 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
   END IF;
 
-  -- 4. Product_Name non-empty and unique per seller
-  SET v_CleanName = TRIM(COALESCE(p_ProductName, ''));
-  IF CHAR_LENGTH(v_CleanName) = 0 THEN
+  -- 5. Product_Name: 1..200 non-blank characters and unique per seller
+  IF p_ProductName IS NULL THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
   END IF;
+
+  SET v_NameLen = CHAR_LENGTH(TRIM(p_ProductName));
+  IF v_NameLen = 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
+  END IF;
+  IF v_NameLen > 200 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Product_Name must not exceed 200 characters (received ', v_NameLen, ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  SET v_CleanName = TRIM(p_ProductName);
 
   IF EXISTS (
     SELECT 1 FROM PRODUCT
@@ -112,7 +132,7 @@ BEGIN
       SET MESSAGE_TEXT = 'Product_Name already exists for this seller (duplicate listing).';
   END IF;
 
-  -- 5. Unit_Price > 0 and Stock_Quantity >= 0
+  -- 6. Unit_Price > 0, Stock_Quantity >= 0, optional Image_URL <= 500 chars
   IF p_UnitPrice IS NULL OR p_UnitPrice <= 0 THEN
     SET v_ErrMsg = LEFT(CONCAT(
       'Unit_Price must be greater than 0 VND (received ', COALESCE(CAST(p_UnitPrice AS CHAR), 'NULL'), ').'
@@ -127,10 +147,20 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
   END IF;
 
+  IF p_ImageURL IS NOT NULL THEN
+    SET v_ImgLen = CHAR_LENGTH(TRIM(p_ImageURL));
+    IF v_ImgLen > 500 THEN
+      SET v_ErrMsg = LEFT(CONCAT(
+        'Image_URL must not exceed 500 characters (received ', v_ImgLen, ').'
+      ), 128);
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+    END IF;
+  END IF;
+
   SET v_CleanDesc     = NULLIF(TRIM(COALESCE(p_Description, '')), '');
   SET v_CleanImageURL = NULLIF(TRIM(COALESCE(p_ImageURL, '')), '');
 
-  -- 6. Atomic multi-table insert: PRODUCT (+ optional PRODUCT_IMAGE)
+  -- 7. Atomic multi-table insert: PRODUCT (+ optional PRODUCT_IMAGE)
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -141,10 +171,10 @@ BEGIN
     START TRANSACTION;
       INSERT INTO PRODUCT (
         Product_Name, Unit_Price, Stock_Quantity, Description,
-        Avg_Rating, Seller_ID, Category_ID
+        Seller_ID, Category_ID
       ) VALUES (
         v_CleanName, p_UnitPrice, p_StockQuantity, v_CleanDesc,
-        0.00, p_SellerID, p_CategoryID
+        p_SellerID, p_CategoryID
       );
 
       SET p_NewProductID = LAST_INSERT_ID();
@@ -166,7 +196,7 @@ CREATE PROCEDURE sp_UpdateProduct(
   IN p_RequesterID   INT,
   IN p_ProductID     INT,
   IN p_CategoryID    INT,
-  IN p_ProductName   VARCHAR(200),
+  IN p_ProductName   TEXT,
   IN p_UnitPrice     DECIMAL(15,0),
   IN p_StockQuantity INT,
   IN p_Description   TEXT
@@ -175,6 +205,7 @@ BEGIN
   DECLARE v_OwnerSellerID   INT;
   DECLARE v_RequesterStatus VARCHAR(10);
   DECLARE v_IsAdmin         TINYINT(1) DEFAULT 0;
+  DECLARE v_NameLen         INT;
   DECLARE v_CleanName       VARCHAR(200);
   DECLARE v_CleanDesc       TEXT;
   DECLARE v_ErrMsg          VARCHAR(128);
@@ -204,7 +235,7 @@ BEGIN
 
   SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
     INTO v_RequesterStatus, v_IsAdmin
-  FROM USERS u
+  FROM USER u
   LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
   WHERE u.User_ID = p_RequesterID;
 
@@ -224,12 +255,25 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
   END IF;
 
-  -- 4. Product_Name non-empty and unique per seller (excluding current row)
-  SET v_CleanName = TRIM(COALESCE(p_ProductName, ''));
-  IF CHAR_LENGTH(v_CleanName) = 0 THEN
+  -- 4. Product_Name: 1..200 non-blank characters and unique per seller (excluding current row)
+  IF p_ProductName IS NULL THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
   END IF;
+
+  SET v_NameLen = CHAR_LENGTH(TRIM(p_ProductName));
+  IF v_NameLen = 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Product_Name cannot be empty.';
+  END IF;
+  IF v_NameLen > 200 THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Product_Name must not exceed 200 characters (received ', v_NameLen, ').'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+
+  SET v_CleanName = TRIM(p_ProductName);
 
   IF EXISTS (
     SELECT 1 FROM PRODUCT
@@ -307,7 +351,7 @@ BEGIN
 
   SELECT u.Account_Status, IF(a.User_ID IS NOT NULL, 1, 0)
     INTO v_RequesterStatus, v_IsAdmin
-  FROM USERS u
+  FROM USER u
   LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID
   WHERE u.User_ID = p_RequesterID;
 
@@ -318,8 +362,8 @@ BEGIN
       SET MESSAGE_TEXT = 'Unauthorized: Only the active owning seller or an active administrator can delete this product.';
   END IF;
 
-  -- 3. Block deletion if referenced by ORDER_ITEM or REVIEW
-  IF EXISTS (SELECT 1 FROM ORDER_ITEM WHERE Product_ID = p_ProductID) THEN
+  -- 3. Block deletion if referenced by HAS_ITEM or REVIEW
+  IF EXISTS (SELECT 1 FROM HAS_ITEM WHERE Product_ID = p_ProductID) THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'Cannot delete product referenced by existing orders. Set Stock_Quantity to 0 to discontinue it instead.';
   END IF;
@@ -329,7 +373,7 @@ BEGIN
       SET MESSAGE_TEXT = 'Cannot delete product referenced by customer reviews. Set Stock_Quantity to 0 to discontinue it instead.';
   END IF;
 
-  -- 4. Atomic multi-table cleanup: CART_ITEM, PRODUCT_IMAGE, INSPECT, PRODUCT
+  -- 4. Atomic multi-table cleanup per D10 (explicit even with ON DELETE CASCADE)
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -338,7 +382,7 @@ BEGIN
     END;
 
     START TRANSACTION;
-      DELETE FROM CART_ITEM     WHERE Product_ID = p_ProductID;
+      DELETE FROM CONTAINS      WHERE Product_ID = p_ProductID;
       DELETE FROM PRODUCT_IMAGE WHERE Product_ID = p_ProductID;
       DELETE FROM INSPECT       WHERE Product_ID = p_ProductID;
       DELETE FROM PRODUCT       WHERE Product_ID = p_ProductID;

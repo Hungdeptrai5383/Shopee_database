@@ -27,13 +27,15 @@ CALL sp_GetTopSellingShops(NULL, NULL, NULL, NULL, 0);
 -- ---------------------------------------------------------------------
 
 -- Valid cases: calculate tiers for the seeded buyers.
+-- Expected: buyer 1 = Platinum, buyer 2 = Gold, buyer 3 = Silver, buyer 4 = Member.
 SELECT 1 AS Buyer_ID, fn_CalculateBuyerTier(1) AS Calculated_Tier;
 SELECT 2 AS Buyer_ID, fn_CalculateBuyerTier(2) AS Calculated_Tier;
+SELECT 3 AS Buyer_ID, fn_CalculateBuyerTier(3) AS Calculated_Tier;
+SELECT 4 AS Buyer_ID, fn_CalculateBuyerTier(4) AS Calculated_Tier;
 
 -- Validation failure: an unknown buyer ID must raise SIGNAL 45000.
 -- Expected: "Buyer ID does not exist."
--- Edge case: a buyer with a small amount of delivered spending remains "Member".
--- The expected result should remain Member until delivered spending reaches 5,000,000.
+-- Edge case: a buyer with no delivered orders remains "Member".
 SELECT fn_CalculateBuyerTier(5) AS Buyer_5_Tier;
 
 -- Boundary condition: membership-tier thresholds can be demonstrated in a
@@ -48,15 +50,17 @@ SELECT
 -- fn_CalculateProductNetRevenue
 -- ---------------------------------------------------------------------
 
--- Valid case: calculate product 1 net revenue for 2026.
+-- Valid cases: product 8 includes voucher discounts, and product 1 uses a
+-- capped voucher. Both results are calculated from ORDERS.Total_Amount.
+-- Expected: product 8 = 56,515,500 VND; product 1 = 28,990,000 VND.
+SELECT fn_CalculateProductNetRevenue(8, 2026) AS Product_8_Net_Revenue;
 SELECT fn_CalculateProductNetRevenue(1, 2026) AS Product_1_Net_Revenue;
 
 -- Validation failure: unknown product ID.
 -- Expected: "Product ID does not exist."
 -- Validation failure: year outside the supported range.
 -- Expected: "Year must be between 2000 and 2100."
--- Edge case: no delivered sales exist for product 1 in 2025, while the
--- year itself is outside the supported range. Use 2025 to verify zero result.
+-- Edge case: no delivered sales exist for product 1 in 2025.
 SELECT fn_CalculateProductNetRevenue(1, 2025) AS Product_1_2025_Revenue;
 
 DELIMITER $$

@@ -2,9 +2,9 @@
 -- Assignment 2 | Shopee Vietnam Marketplace | Group 7 | HCMUT
 -- 01_create_tables.sql   (M1, owner: Hung-P)   DBMS: MySQL 8.0.16+
 --
--- * Re-runnable: drops everything first, then recreates 19 tables
---   in dependency order.
--- * Source of truth for names/domains: Assignment 1, section 3.1.
+-- * Re-runnable: drops the database, then recreates 19 tables in
+--   dependency order.
+-- * Source of truth for names/domains: Assignment 1 (latest revision), section 3.1.
 --   Deviations are listed in BUSINESS_RULES.md (section 1).
 -- * Only single-table rules live here as CHECK/UNIQUE/FK. Cross-table
 --   rules are triggers/procedures (see CONSTRAINT_MATRIX.md).
@@ -16,39 +16,17 @@
 
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS shopee_vn
+-- Drop the whole database first: this also removes tables, routines and
+-- triggers left over from older versions of the schema (re-runnable).
+DROP DATABASE IF EXISTS shopee_vn;
+CREATE DATABASE shopee_vn
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE shopee_vn;
 
 -- ---------------------------------------------------------------------
--- DROP header (reverse dependency order)
+-- 1. USER  (superclass; Name and Address flattened; Age NOT stored)
 -- ---------------------------------------------------------------------
-SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS INSPECT;
-DROP TABLE IF EXISTS AUDIT;
-DROP TABLE IF EXISTS REVIEW;
-DROP TABLE IF EXISTS DELIVERY_TRACKING;
-DROP TABLE IF EXISTS USE_VOUCHER;
-DROP TABLE IF EXISTS ORDER_ITEM;
-DROP TABLE IF EXISTS ORDERS;
-DROP TABLE IF EXISTS CART_ITEM;
-DROP TABLE IF EXISTS CART;
-DROP TABLE IF EXISTS PROMOTION;
-DROP TABLE IF EXISTS PRODUCT_IMAGE;
-DROP TABLE IF EXISTS PRODUCT;
-DROP TABLE IF EXISTS CATEGORY;
-DROP TABLE IF EXISTS SELLER_PHONE;
-DROP TABLE IF EXISTS ADMINISTRATOR;
-DROP TABLE IF EXISTS SHIPPER;
-DROP TABLE IF EXISTS SELLER;
-DROP TABLE IF EXISTS BUYER;
-DROP TABLE IF EXISTS USERS;
-SET FOREIGN_KEY_CHECKS = 1;
-
--- ---------------------------------------------------------------------
--- 1. USERS  (superclass; Name and Address flattened; Age NOT stored)
--- ---------------------------------------------------------------------
-CREATE TABLE USERS (
+CREATE TABLE USER (
   User_ID        INT          NOT NULL AUTO_INCREMENT,
   Email          VARCHAR(255) NOT NULL,
   Password       VARCHAR(255) NOT NULL COMMENT 'password HASH, never plaintext',
@@ -79,7 +57,7 @@ CREATE TABLE BUYER (
   Membership_Tier VARCHAR(10) NOT NULL DEFAULT 'Member',
   Reward_Points   INT         NOT NULL DEFAULT 0 COMMENT 'derived; maintained by trigger (M2)',
   PRIMARY KEY (User_ID),
-  CONSTRAINT fk_buyer_user FOREIGN KEY (User_ID) REFERENCES USERS (User_ID)
+  CONSTRAINT fk_buyer_user FOREIGN KEY (User_ID) REFERENCES USER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT chk_buyer_tier   CHECK (Membership_Tier IN ('Member','Silver','Gold','Platinum')),
   CONSTRAINT chk_buyer_points CHECK (Reward_Points >= 0)
@@ -92,7 +70,7 @@ CREATE TABLE SELLER (
   Activation_Date  DATE         NOT NULL,
   PRIMARY KEY (User_ID),
   CONSTRAINT uq_seller_shop UNIQUE (Shop_Name),
-  CONSTRAINT fk_seller_user FOREIGN KEY (User_ID) REFERENCES USERS (User_ID)
+  CONSTRAINT fk_seller_user FOREIGN KEY (User_ID) REFERENCES USER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT chk_seller_shop CHECK (CHAR_LENGTH(TRIM(Shop_Name)) > 0)
 ) ENGINE=InnoDB;
@@ -102,7 +80,7 @@ CREATE TABLE SHIPPER (
   Vehicle_Type VARCHAR(30) NOT NULL,
   Service_Area VARCHAR(100) NOT NULL,
   PRIMARY KEY (User_ID),
-  CONSTRAINT fk_shipper_user FOREIGN KEY (User_ID) REFERENCES USERS (User_ID)
+  CONSTRAINT fk_shipper_user FOREIGN KEY (User_ID) REFERENCES USER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
@@ -110,7 +88,7 @@ CREATE TABLE ADMINISTRATOR (
   User_ID        INT     NOT NULL,
   Security_Level TINYINT NOT NULL DEFAULT 1,
   PRIMARY KEY (User_ID),
-  CONSTRAINT fk_admin_user FOREIGN KEY (User_ID) REFERENCES USERS (User_ID)
+  CONSTRAINT fk_admin_user FOREIGN KEY (User_ID) REFERENCES USER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT chk_admin_level CHECK (Security_Level BETWEEN 1 AND 5)
 ) ENGINE=InnoDB;
@@ -119,10 +97,10 @@ CREATE TABLE ADMINISTRATOR (
 -- 6. SELLER_PHONE (multivalued attribute)
 -- ---------------------------------------------------------------------
 CREATE TABLE SELLER_PHONE (
-  Seller_ID    INT         NOT NULL,
+  User_ID      INT         NOT NULL,
   Phone_Number VARCHAR(15) NOT NULL,
-  PRIMARY KEY (Seller_ID, Phone_Number),
-  CONSTRAINT fk_phone_seller FOREIGN KEY (Seller_ID) REFERENCES SELLER (User_ID)
+  PRIMARY KEY (User_ID, Phone_Number),
+  CONSTRAINT fk_phone_seller FOREIGN KEY (User_ID) REFERENCES SELLER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT chk_phone_format CHECK (Phone_Number REGEXP '^(0|\\+84)[0-9]{9}$')
 ) ENGINE=InnoDB;
@@ -195,30 +173,30 @@ CREATE TABLE PROMOTION (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 11. CART (1:1 with BUYER)  /  12. CART_ITEM (M:N Cart-Product)
+-- 11. CART (1:1 with BUYER)  /  12. CONTAINS (M:N Cart-Product)
 -- ---------------------------------------------------------------------
 CREATE TABLE CART (
   Cart_ID       INT      NOT NULL AUTO_INCREMENT,
   Buyer_ID      INT      NOT NULL,
   Creation_Date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  Updated_At    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  Update_At    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (Cart_ID),
   CONSTRAINT uq_cart_buyer UNIQUE (Buyer_ID),
   CONSTRAINT fk_cart_buyer FOREIGN KEY (Buyer_ID) REFERENCES BUYER (User_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT chk_cart_dates CHECK (Updated_At >= Creation_Date)
+  CONSTRAINT chk_cart_dates CHECK (Update_At >= Creation_Date)
 ) ENGINE=InnoDB;
 
-CREATE TABLE CART_ITEM (
+CREATE TABLE CONTAINS (
   Cart_ID    INT NOT NULL,
   Product_ID INT NOT NULL,
   Quantity   INT NOT NULL,
   PRIMARY KEY (Cart_ID, Product_ID),
-  CONSTRAINT fk_cartitem_cart    FOREIGN KEY (Cart_ID)    REFERENCES CART (Cart_ID)
+  CONSTRAINT fk_contains_cart    FOREIGN KEY (Cart_ID)    REFERENCES CART (Cart_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT fk_cartitem_product FOREIGN KEY (Product_ID) REFERENCES PRODUCT (Product_ID)
+  CONSTRAINT fk_contains_product FOREIGN KEY (Product_ID) REFERENCES PRODUCT (Product_ID)
     ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT chk_cartitem_qty CHECK (Quantity > 0)
+  CONSTRAINT chk_contains_qty CHECK (Quantity > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -231,11 +209,11 @@ CREATE TABLE ORDERS (
   Order_Status     VARCHAR(25)   NOT NULL DEFAULT 'Pending',
   Delivery_Address VARCHAR(500)  NOT NULL,
   Payment_Method   VARCHAR(20)   NOT NULL,
-  Buyer_ID         INT           NOT NULL,
-  Seller_ID        INT           NOT NULL,
   Points_Redeemed  INT           NOT NULL DEFAULT 0,
   Total_Amount     DECIMAL(15,0) NOT NULL DEFAULT 0 COMMENT 'derived; trigger M2',
   Points_Earned    INT           NOT NULL DEFAULT 0 COMMENT 'derived; trigger M2',
+  Buyer_ID         INT           NOT NULL,
+  Seller_ID        INT           NOT NULL,
   PRIMARY KEY (Order_ID),
   CONSTRAINT fk_orders_buyer  FOREIGN KEY (Buyer_ID)  REFERENCES BUYER (User_ID)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -253,20 +231,20 @@ CREATE TABLE ORDERS (
 CREATE INDEX idx_orders_status_date ON ORDERS (Order_Status, Order_Date);
 
 -- ---------------------------------------------------------------------
--- 14. ORDER_ITEM (M:N Orders-Product; Unit_Price = price at purchase)
+-- 14. HAS_ITEM (M:N Orders-Product; Unit_Price = price at purchase)
 -- ---------------------------------------------------------------------
-CREATE TABLE ORDER_ITEM (
+CREATE TABLE HAS_ITEM (
   Order_ID   INT           NOT NULL,
   Product_ID INT           NOT NULL,
   Quantity   INT           NOT NULL,
   Unit_Price DECIMAL(15,0) NOT NULL,
   PRIMARY KEY (Order_ID, Product_ID),
-  CONSTRAINT fk_oitem_order   FOREIGN KEY (Order_ID)   REFERENCES ORDERS (Order_ID)
+  CONSTRAINT fk_hasitem_order   FOREIGN KEY (Order_ID)   REFERENCES ORDERS (Order_ID)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_oitem_product FOREIGN KEY (Product_ID) REFERENCES PRODUCT (Product_ID)
+  CONSTRAINT fk_hasitem_product FOREIGN KEY (Product_ID) REFERENCES PRODUCT (Product_ID)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT chk_oitem_qty   CHECK (Quantity > 0),
-  CONSTRAINT chk_oitem_price CHECK (Unit_Price > 0)
+  CONSTRAINT chk_hasitem_qty   CHECK (Quantity > 0),
+  CONSTRAINT chk_hasitem_price CHECK (Unit_Price > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -326,18 +304,27 @@ CREATE TABLE REVIEW (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 18. AUDIT (Administrator audits User)  /  19. INSPECT (Admin inspects Product)
+-- 18. AUDIT_LOG (weak entity of USER via TARGET, performed by an ADMINISTRATOR)
+--     PK (User_ID, Audit_Date, Admin_ID) as in Assignment 1. A log is
+--     history, so both FKs are RESTRICT (no cascading deletes).
 -- ---------------------------------------------------------------------
-CREATE TABLE AUDIT (
-  Admin_ID INT NOT NULL,
-  User_ID  INT NOT NULL,
-  PRIMARY KEY (Admin_ID, User_ID),
-  CONSTRAINT fk_audit_admin FOREIGN KEY (Admin_ID) REFERENCES ADMINISTRATOR (User_ID)
-    ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT fk_audit_user  FOREIGN KEY (User_ID)  REFERENCES USERS (User_ID)
-    ON DELETE CASCADE ON UPDATE RESTRICT
+CREATE TABLE AUDIT_LOG (
+  User_ID    INT          NOT NULL,
+  Audit_Date DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  Action     VARCHAR(100) NOT NULL,
+  Reason     VARCHAR(500) NULL,
+  Admin_ID   INT          NOT NULL,
+  PRIMARY KEY (User_ID, Audit_Date, Admin_ID),
+  CONSTRAINT fk_auditlog_user  FOREIGN KEY (User_ID)  REFERENCES USER (User_ID)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_auditlog_admin FOREIGN KEY (Admin_ID) REFERENCES ADMINISTRATOR (User_ID)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_auditlog_action CHECK (CHAR_LENGTH(TRIM(Action)) > 0)
 ) ENGINE=InnoDB;
 
+-- ---------------------------------------------------------------------
+-- 19. INSPECT (Administrator inspects Product, M:N)
+-- ---------------------------------------------------------------------
 CREATE TABLE INSPECT (
   Admin_ID   INT NOT NULL,
   Product_ID INT NOT NULL,
@@ -354,4 +341,4 @@ CREATE TABLE INSPECT (
 CREATE OR REPLACE VIEW v_user_age AS
 SELECT User_ID, CONCAT(First_Name, ' ', Last_Name) AS Full_Name,
        Date_Of_Birth, TIMESTAMPDIFF(YEAR, Date_Of_Birth, CURDATE()) AS Age
-FROM USERS;
+FROM USER;

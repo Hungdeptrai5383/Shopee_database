@@ -66,17 +66,16 @@ BEGIN
     DECLARE v_done             INT DEFAULT 0;
     DECLARE v_LineGross        DECIMAL(15,0);
     DECLARE v_OrderSubtotal    DECIMAL(15,0);
-    DECLARE v_PointsRedeemed   INT;
     DECLARE v_OrderID          INT;
-    DECLARE v_VoucherDiscount  DECIMAL(15,0);
-    DECLARE v_TotalDiscount    DECIMAL(15,0);
+    DECLARE v_OrderTotal       DECIMAL(15,0);
+    DECLARE v_EffectiveDiscount DECIMAL(15,0);
     DECLARE v_LineNet          DECIMAL(15,0);
     DECLARE v_NetRevenue       DECIMAL(15,0) DEFAULT 0;
     DECLARE cur_delivered_items CURSOR FOR
         SELECT hi.Order_ID,
                hi.Quantity * hi.Unit_Price,
-               o.Points_Redeemed
-        FROM ORDER_ITEM hi
+               o.Total_Amount
+        FROM HAS_ITEM hi
         JOIN ORDERS o ON o.Order_ID = hi.Order_ID
         WHERE hi.Product_ID = p_ProductID
           AND o.Order_Status = 'Delivered Successfully'
@@ -96,45 +95,30 @@ BEGIN
 
     OPEN cur_delivered_items;
 
-    item_loop: LOOP
+    item_loop: REPEAT
         FETCH cur_delivered_items
-            INTO v_OrderID, v_LineGross, v_PointsRedeemed;
+            INTO v_OrderID, v_LineGross, v_OrderTotal;
 
-        IF v_done = 1 THEN
-            LEAVE item_loop;
+        IF v_done = 0 THEN
+            SELECT COALESCE(SUM(Quantity * Unit_Price), 0)
+            INTO v_OrderSubtotal
+            FROM HAS_ITEM
+            WHERE Order_ID = v_OrderID;
+
+            IF v_OrderSubtotal > 0 THEN
+                SET v_EffectiveDiscount = GREATEST(
+                    0,
+                    LEAST(v_OrderSubtotal, v_OrderSubtotal - v_OrderTotal)
+                );
+                SET v_LineNet = v_LineGross
+                    - (v_EffectiveDiscount * v_LineGross / v_OrderSubtotal);
+            ELSE
+                SET v_LineNet = 0;
+            END IF;
+
+            SET v_NetRevenue = v_NetRevenue + GREATEST(0, v_LineNet);
         END IF;
-
-        SELECT COALESCE(SUM(Quantity * Unit_Price), 0)
-        INTO v_OrderSubtotal
-        FROM ORDER_ITEM
-        WHERE Order_ID = v_OrderID;
-
-        IF v_OrderSubtotal <= 0 THEN
-            SET v_LineNet = v_LineGross;
-        ELSE
-            SELECT COALESCE(SUM(
-                       LEAST(
-                           FLOOR(v_OrderSubtotal * pr.Discount_Percentage / 100),
-                           pr.Max_Discount_Value
-                       )
-                   ), 0)
-            INTO v_VoucherDiscount
-            FROM USE_VOUCHER uv
-            JOIN PROMOTION pr ON pr.Promotion_ID = uv.Promotion_ID
-            WHERE uv.Order_ID = v_OrderID;
-
-            SET v_VoucherDiscount = LEAST(v_VoucherDiscount, v_OrderSubtotal);
-            SET v_TotalDiscount = LEAST(
-                v_OrderSubtotal,
-                v_VoucherDiscount + IFNULL(v_PointsRedeemed, 0) * 100
-            );
-
-            SET v_LineNet = v_LineGross
-                - (v_TotalDiscount * v_LineGross / v_OrderSubtotal);
-        END IF;
-
-        SET v_NetRevenue = v_NetRevenue + GREATEST(0, v_LineNet);
-    END LOOP;
+    UNTIL v_done = 1 END REPEAT;
 
     CLOSE cur_delivered_items;
 

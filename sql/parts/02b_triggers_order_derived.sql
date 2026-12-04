@@ -12,7 +12,7 @@ READS SQL DATA
 BEGIN
   DECLARE v_sub DECIMAL(15,0);
   SELECT COALESCE(SUM(Quantity * Unit_Price), 0) INTO v_sub
-  FROM ORDER_ITEM WHERE Order_ID = p_OrderID;
+  FROM HAS_ITEM WHERE Order_ID = p_OrderID;
   RETURN v_sub;
 END$$
 
@@ -82,7 +82,7 @@ BEGIN
 
   IF NEW.Points_Redeemed > 0 THEN
     SELECT u.Account_Status, b.Reward_Points INTO v_acct, v_points
-    FROM BUYER b JOIN USERS u ON u.User_ID = b.User_ID
+    FROM BUYER b JOIN USER u ON u.User_ID = b.User_ID
     WHERE b.User_ID = NEW.Buyer_ID;
 
     IF v_acct IS NOT NULL AND v_acct <> 'Active' THEN
@@ -143,7 +143,7 @@ BEGIN
 
     -- every order that is processed must contain at least one item
     IF NEW.Order_Status = 'Processing' THEN
-      SELECT COUNT(*) INTO v_items FROM ORDER_ITEM WHERE Order_ID = OLD.Order_ID;
+      SELECT COUNT(*) INTO v_items FROM HAS_ITEM WHERE Order_ID = OLD.Order_ID;
       IF v_items = 0 THEN
         SET v_msg = CONCAT('Order ', OLD.Order_ID, ' has no items and cannot move to Processing');
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
@@ -171,7 +171,7 @@ BEGIN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
     SELECT u.Account_Status, b.Reward_Points INTO v_acct, v_points
-    FROM BUYER b JOIN USERS u ON u.User_ID = b.User_ID
+    FROM BUYER b JOIN USER u ON u.User_ID = b.User_ID
     WHERE b.User_ID = NEW.Buyer_ID;
 
     IF NEW.Points_Redeemed > OLD.Points_Redeemed AND v_acct <> 'Active' THEN
@@ -223,18 +223,18 @@ BEGIN
 END$$
 
 -- ---------------------------------------------------------------------
--- ORDER_ITEM / USE_VOUCHER: any change re-derives the parent order.
+-- HAS_ITEM / USE_VOUCHER: any change re-derives the parent order.
 -- "Touching" the order fires the ORDERS BEFORE/AFTER UPDATE triggers above.
 -- ---------------------------------------------------------------------
 DROP TRIGGER IF EXISTS trg_hasitem_ai_total$$
-CREATE TRIGGER trg_hasitem_ai_total AFTER INSERT ON ORDER_ITEM
+CREATE TRIGGER trg_hasitem_ai_total AFTER INSERT ON HAS_ITEM
 FOR EACH ROW
 BEGIN
   UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
 END$$
 
 DROP TRIGGER IF EXISTS trg_hasitem_au_total$$
-CREATE TRIGGER trg_hasitem_au_total AFTER UPDATE ON ORDER_ITEM
+CREATE TRIGGER trg_hasitem_au_total AFTER UPDATE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
   UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
@@ -244,7 +244,7 @@ BEGIN
 END$$
 
 DROP TRIGGER IF EXISTS trg_hasitem_ad_total$$
-CREATE TRIGGER trg_hasitem_ad_total AFTER DELETE ON ORDER_ITEM
+CREATE TRIGGER trg_hasitem_ad_total AFTER DELETE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
   UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;

@@ -7,6 +7,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = $Utf8NoBom
+[Console]::OutputEncoding = $Utf8NoBom
 $Root = Split-Path -Parent $PSScriptRoot
 $SqlDir = Join-Path $Root "sql"
 
@@ -52,10 +55,10 @@ function Build-SqlFile {
     foreach ($p in $Parts) {
         $PartPath = Join-Path (Join-Path $SqlDir "parts") $p
         $Lines += "-- >>>>>>>>>> parts/$p"
-        $Lines += Get-Content $PartPath -Raw
+        $Lines += [System.IO.File]::ReadAllText($PartPath, $Utf8NoBom)
         $Lines += ""
     }
-    [System.IO.File]::WriteAllText($OutPath, ($Lines -join "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($OutPath, ($Lines -join "`n"), $Utf8NoBom)
     Write-Host "built sql/$OutName"
 }
 
@@ -82,9 +85,12 @@ if (-not $NoDemo) {
 foreach ($s in $ScriptsToRun) {
     $FullScriptPath = Join-Path $SqlDir $s
     Write-Host ">> running sql/$s"
-    Get-Content $FullScriptPath -Raw | & $MysqlExe -h $DbHost -P $DbPort -u $DbUser --default-character-set=utf8mb4
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed while executing sql/$s (exit code $LASTEXITCODE)"
+    $proc = Start-Process -FilePath $MysqlExe `
+        -ArgumentList @("-h", $DbHost, "-P", $DbPort, "-u", $DbUser, "--default-character-set=utf8mb4") `
+        -RedirectStandardInput $FullScriptPath `
+        -NoNewWindow -Wait -PassThru
+    if ($proc.ExitCode -ne 0) {
+        throw "Failed while executing sql/$s (exit code $($proc.ExitCode))"
     }
 }
 

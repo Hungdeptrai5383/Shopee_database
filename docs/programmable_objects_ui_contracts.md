@@ -1,10 +1,12 @@
-# CONTRACT.md — Programmable Objects & UI Interface Contracts (M0)
+# Programmable Objects & UI Interface Contracts (M0)
+
+*(Canonical contract file: `docs/programmable_objects_ui_contracts.md`)*
 
 All stored procedures and functions in `02_programmability.sql` target **MySQL 8.0.16+** (`shopee_vn` database) and raise validation/business errors using:
 ```sql
-SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '<Specific descriptive error message>';
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '<Specific descriptive error message (<= 128 chars)>';
 ```
-The Flask application helper catches `mysql.connector.Error` and displays `err.msg` verbatim to the user.
+The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and displays `err.msg` verbatim to the user.
 
 ---
 
@@ -17,28 +19,30 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
     IN  p_RequesterID    INT,
     IN  p_SellerID       INT,
     IN  p_CategoryID     INT,
-    IN  p_ProductName    VARCHAR(200),
+    IN  p_ProductName    TEXT,           -- validated: trimmed length 1..200
     IN  p_UnitPrice      DECIMAL(15,0),
     IN  p_StockQuantity  INT,
     IN  p_Description    TEXT,
-    IN  p_ImageURL       VARCHAR(500), -- Optional (NULL or empty skips PRODUCT_IMAGE insert)
+    IN  p_ImageURL       TEXT,           -- optional; NULL/blank skipped; trimmed length <= 500
     OUT p_NewProductID   INT
   );
   ```
 * **Validation & Error Messages (`SIGNAL SQLSTATE '45000'`):**
-  1. `p_RequesterID` must exist in `USER` with `Account_Status = 'Active'`, and either `p_RequesterID = p_SellerID` or `p_RequesterID` exists in `ADMINISTRATOR`.
-     * *Error:* `'Unauthorized: Only the owning seller or an active administrator can create a product.'`
+  1. `p_RequesterID` is required, must exist in `USER` with `Account_Status = 'Active'`, and must equal `p_SellerID` or exist in `ADMINISTRATOR`.
+     * *Errors:* `'Unauthorized: Acting user (RequesterID) is required.'` / `'Unauthorized: Only the active owning seller or an active administrator can create a product.'`
   2. `p_SellerID` must exist in `SELLER` and its corresponding `USER.Account_Status` must be `'Active'`.
-     * *Error:* `'Seller does not exist or seller account is not Active.'`
+     * *Error:* `'Seller_ID does not exist or seller account is not Active (received <value>).'`
   3. `p_CategoryID` must exist in `CATEGORY`.
-     * *Error:* `'Selected category does not exist.'`
+     * *Error:* `'Category_ID does not exist (received <value>).'`
   4. `p_ProductName` must be non-null, `CHAR_LENGTH(TRIM(p_ProductName)) BETWEEN 1 AND 200`, and not duplicate an existing `Product_Name` under the same `Seller_ID`.
-     * *Error:* `'Product name cannot be empty.'` / `'This seller already has a product with the same name.'`
+     * *Errors:* `'Product_Name cannot be empty.'` / `'Product_Name must not exceed 200 characters (received <len>).'` / `'Product_Name already exists for this seller (duplicate listing).'`
   5. `p_UnitPrice > 0`.
-     * *Error:* `'Unit price must be greater than 0 VND.'`
+     * *Error:* `'Unit_Price must be greater than 0 VND (received <value>).'`
   6. `p_StockQuantity >= 0`.
-     * *Error:* `'Stock quantity cannot be negative.'`
-* **Behavior:** Inserts into `PRODUCT`, optionally inserts `(p_NewProductID, p_ImageURL)` into `PRODUCT_IMAGE` inside a single `TRANSACTION`, sets `p_NewProductID = LAST_INSERT_ID()`, and also returns a single-row result set `SELECT p_NewProductID AS Product_ID;`.
+     * *Error:* `'Stock_Quantity cannot be negative (received <value>).'`
+  7. Optional `p_ImageURL` must not exceed 500 trimmed characters.
+     * *Error:* `'Image_URL must not exceed 500 characters (received <len>).'`
+* **Behavior:** Inserts into `PRODUCT` (defaulting `Avg_Rating = 0.00`), optionally inserts `(p_NewProductID, p_ImageURL)` into `PRODUCT_IMAGE` inside a single `TRANSACTION`, sets `p_NewProductID = LAST_INSERT_ID()`, and returns a single-row result set `SELECT p_NewProductID AS Product_ID;`.
 
 ### 1.2 `sp_UpdateProduct`
 * **Signature:**
@@ -47,7 +51,7 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
     IN p_RequesterID   INT,
     IN p_ProductID     INT,
     IN p_CategoryID    INT,
-    IN p_ProductName   VARCHAR(200),
+    IN p_ProductName   TEXT,           -- validated: trimmed length 1..200
     IN p_UnitPrice     DECIMAL(15,0),
     IN p_StockQuantity INT,
     IN p_Description   TEXT
@@ -56,15 +60,16 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
   *(Note: `Seller_ID` is intentionally omitted—it cannot be changed after creation.)*
 * **Validation & Error Messages (`SIGNAL SQLSTATE '45000'`):**
   1. `p_ProductID` must exist in `PRODUCT`.
-     * *Error:* `'Product ID does not exist.'`
-  2. Authorization: `p_RequesterID` must equal the product's `Seller_ID` OR exist in `ADMINISTRATOR` (and `USER.Account_Status = 'Active'`).
-     * *Error:* `'Unauthorized: Only the owning seller or an administrator can update this product.'`
+     * *Error:* `'Product_ID does not exist (received <value>).'`
+  2. Authorization: `p_RequesterID` must be non-null, have `USER.Account_Status = 'Active'`, and either equal the product's `Seller_ID` OR exist in `ADMINISTRATOR`.
+     * *Errors:* `'Unauthorized: Acting user (RequesterID) is required.'` / `'Unauthorized: Only the active owning seller or an active administrator can update this product.'`
   3. `p_CategoryID` exists in `CATEGORY`.
-     * *Error:* `'Selected category does not exist.'`
-  4. `CHAR_LENGTH(TRIM(p_ProductName)) BETWEEN 1 AND 200` and no other product of the same `Seller_ID` (`Product_ID <> p_ProductID`) has `p_ProductName`.
-     * *Error:* `'Product name cannot be empty.'` / `'This seller already has a product with the same name.'`
+     * *Error:* `'Category_ID does not exist (received <value>).'`
+  4. `CHAR_LENGTH(TRIM(p_ProductName)) BETWEEN 1 AND 200` and no other product of the same `Seller_ID` (`Product_ID <> p_ProductID`) has `Product_Name`.
+     * *Errors:* `'Product_Name cannot be empty.'` / `'Product_Name must not exceed 200 characters (received <len>).'` / `'Product_Name already exists for this seller (duplicate listing).'`
   5. `p_UnitPrice > 0` and `p_StockQuantity >= 0`.
-     * *Error:* `'Unit price must be greater than 0 VND.'` / `'Stock quantity cannot be negative.'`
+     * *Errors:* `'Unit_Price must be greater than 0 VND (received <value>).'` / `'Stock_Quantity cannot be negative (received <value>).'`
+* **Behavior:** Updates `PRODUCT` and returns `SELECT p_ProductID AS Product_ID;`.
 
 ### 1.3 `sp_DeleteProduct`
 * **Signature:**
@@ -76,12 +81,12 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
   ```
 * **Validation & Error Messages (`SIGNAL SQLSTATE '45000'`):**
   1. `p_ProductID` exists in `PRODUCT`.
-     * *Error:* `'Product ID does not exist.'`
-  2. Authorization: `p_RequesterID` owns the product (`Seller_ID`) or exists in `ADMINISTRATOR`.
-     * *Error:* `'Unauthorized: Only the owning seller or an administrator can delete this product.'`
+     * *Error:* `'Product_ID does not exist (received <value>).'`
+  2. Authorization: `p_RequesterID` must be non-null, have `USER.Account_Status = 'Active'`, and own the product (`Seller_ID`) or exist in `ADMINISTRATOR`.
+     * *Errors:* `'Unauthorized: Acting user (RequesterID) is required.'` / `'Unauthorized: Only the active owning seller or an active administrator can delete this product.'`
   3. Referential History Check: Block deletion if `EXISTS (SELECT 1 FROM HAS_ITEM WHERE Product_ID = p_ProductID)` OR `EXISTS (SELECT 1 FROM REVIEW WHERE Product_ID = p_ProductID)`.
-     * *Error:* `'Cannot delete product because it is referenced by existing orders or customer reviews. Set Stock_Quantity to 0 to discontinue it instead.'`
-* **Behavior:** Inside a `TRANSACTION`, deletes from `CONTAINS`, `PRODUCT_IMAGE`, and `INSPECT` for `p_ProductID`, then deletes from `PRODUCT`.
+     * *Errors:* `'Cannot delete product referenced by existing orders. Set Stock_Quantity to 0 to discontinue it instead.'` / `'Cannot delete product referenced by customer reviews. Set Stock_Quantity to 0 to discontinue it instead.'`
+* **Behavior:** Inside a `TRANSACTION`, deletes from `CONTAINS`, `PRODUCT_IMAGE`, and `INSPECT` for `p_ProductID`, then deletes from `PRODUCT`, and returns `SELECT p_ProductID AS Deleted_Product_ID;`.
 
 ---
 
@@ -100,17 +105,24 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
   * Verify requested quantity (or positive delta) $\le$ `PRODUCT.Stock_Quantity` (`SIGNAL '45000'` if insufficient).
   * Deduct stock on insert/increase; restore stock on delete/decrease or when `ORDERS.Order_Status` changes to `'Cancelled'`.
 
-### 2.2 Trigger 2.2.2 — Derived Attributes Chain (Owner: Hùng P)
-* **Trigger Names:**
-  * `trg_hasitem_derived_ai` / `trg_hasitem_derived_au` / `trg_hasitem_derived_ad` (on `HAS_ITEM`)
-  * `trg_voucher_derived_ai` / `trg_voucher_derived_ad` (on `USE_VOUCHER`)
-  * `trg_orders_derived_bu` (`BEFORE UPDATE ON ORDERS`) & `trg_orders_derived_au` (`AFTER UPDATE ON ORDERS`)
+### 2.2 Trigger 2.2.2 — Derived Attributes Chain & Order/Tracking Validation (Owner: Hùng P)
+* **Trigger & Helper Names (`02b_triggers_order_derived.sql`):**
+  * Helpers: `fn_OrderSubtotal`, `fn_OrderVoucherDiscount`, `sp_RecalcBuyerPoints`, `sp_CheckTrackingTimestamp`
+  * Cart participation: `trg_buyer_ai_create_cart` (`AFTER INSERT ON BUYER`)
+  * Order validation & derivation: `trg_orders_bi_validate`, `trg_orders_bu_validate`, `trg_orders_bu_derive`, `trg_orders_ai_points`, `trg_orders_au_points`
+  * Order item / voucher triggers: `trg_hasitem_ai_total`, `trg_hasitem_au_total`, `trg_hasitem_ad_total`, `trg_voucher_bi`, `trg_voucher_ai_total`, `trg_voucher_ad_total`
+  * Delivery timestamp validation: `trg_tracking_bi_validate`, `trg_tracking_bu_validate`
 * **Rules Enforced:**
-  * Recomputes `ORDERS.Total_Amount`, then `ORDERS.Points_Earned`, then adjusts `BUYER.Reward_Points` when `Order_Status` enters `'Delivered Successfully'` or when `Points_Redeemed` changes/cancels.
+  * Recomputes `ORDERS.Total_Amount`, then `ORDERS.Points_Earned`, then `BUYER.Reward_Points`, and enforces A1 constraints 2, 5, 7, 8 and 1:1 `BUYER`–`CART`.
 
-### 2.3 Trigger M17 — Product Average Rating (Owner: Hiếu)
-* **Trigger Names:** `trg_review_ai`, `trg_review_au`, `trg_review_ad` (on `REVIEW`)
-* **Behavior:** Recomputes `PRODUCT.Avg_Rating = COALESCE(AVG(Rating_Stars), 0)` for the affected `Product_ID`.
+### 2.3 Trigger M17 + A1 Constraint 4 — Verified Review & Product Average Rating (Owner: Hiếu)
+* **Trigger & Helper Names (`02f_trigger_review.sql`):**
+  * Helpers: `sp_CheckVerifiedReview(p_BuyerID, p_ProductID)`, `sp_RecalcProductRating(p_ProductID)`
+  * Verified Review (A1 c.4): `trg_review_bi` (`BEFORE INSERT ON REVIEW`), `trg_review_bu` (`BEFORE UPDATE ON REVIEW`)
+  * Avg Rating (M17): `trg_review_ai` (`AFTER INSERT`), `trg_review_au` (`AFTER UPDATE`), `trg_review_ad` (`AFTER DELETE`)
+* **Behavior:**
+  * Rejects inserting/moving a review unless `(Buyer_ID, Product_ID)` appears in an `ORDERS` $\bowtie$ `HAS_ITEM` row with `Order_Status = 'Delivered Successfully'`.
+  * Recomputes `PRODUCT.Avg_Rating = COALESCE(ROUND(AVG(Rating_Stars), 2), 0.00)` for affected `Product_ID`(s).
 
 ---
 
@@ -167,7 +179,7 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
   READS SQL DATA
   ```
 * **Validation:** If `p_BuyerID IS NULL` or `NOT EXISTS (SELECT 1 FROM BUYER WHERE User_ID = p_BuyerID)`, raise `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Buyer ID does not exist.'`.
-* **Logic & Return Value:** Opens a `CURSOR` over `ORDERS` where `Buyer_ID = p_BuyerID AND Order_Status = 'Delivered Successfully'`, loops to accumulate `v_TotalSpent` and `v_OrderCount`, and returns `'Platinum'`, `'Gold'`, `'Silver'`, or `'Member'` per Section 5.1 of `BUSINESS_RULES.md`.
+* **Logic & Return Value:** Opens a `CURSOR` over `ORDERS` where `Buyer_ID = p_BuyerID AND Order_Status = 'Delivered Successfully'`, loops to accumulate `v_TotalSpent` and `v_OrderCount`, and returns `'Platinum'`, `'Gold'`, `'Silver'`, or `'Member'` per Section 5.1 of `docs/business_rules.md`.
 
 ### 4.2 `fn_CalculateProductNetRevenue`
 * **Signature:**
@@ -179,7 +191,7 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
 * **Validation:**
   * If `p_ProductID IS NULL` or `NOT EXISTS (SELECT 1 FROM PRODUCT WHERE Product_ID = p_ProductID)`, `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Product ID does not exist.'`.
   * If `p_Year IS NULL OR p_Year < 2000 OR p_Year > 2100`, `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Year must be between 2000 and 2100.'`.
-* **Logic & Return Value:** Opens a `CURSOR` over `'Delivered Successfully'` order items for `p_ProductID` in `YEAR(Order_Date) = p_Year` (using a distinct loop construct from `fn_CalculateBuyerTier`), proportionally deducts each order's voucher + points discount (`Line_Gross / Order_Subtotal`), and returns `ROUND(v_NetRevenue, 0)` (returns `0` if no delivered sales exist in that year).
+* **Logic & Return Value:** Opens a `CURSOR` over `'Delivered Successfully'` order items for `p_ProductID` in `YEAR(Order_Date) = p_Year` (using a distinct loop construct from `fn_CalculateBuyerTier`), proportionally deducts each order's effective discount (`Order_Subtotal - Total_Amount`, scaled by `Line_Gross / Order_Subtotal`), and returns `ROUND(v_NetRevenue, 0)` (returns `0` if no delivered sales exist in that year).
 
 ---
 
@@ -187,7 +199,7 @@ The Flask application helper catches `mysql.connector.Error` and displays `err.m
 
 | Screen | Route | SQL Objects Called | Required UI Controls & Behavior |
 |---|---|---|---|
-| **Shared Layout** | All | `SELECT User_ID, First_Name, Last_Name FROM USER` | Top navbar **Acting User (`RequesterID`)** selector stored in session/form, passed to all 2.1 procedures. |
-| **3.1 Product Form** | `/products/new`, `/products/<id>/edit`, `POST /products/<id>/delete` | `sp_InsertProduct`, `sp_UpdateProduct`, `sp_DeleteProduct` | Fields: `Product_Name`, `Unit_Price`, `Stock_Quantity`, `Description`, `Seller_ID` (locked on edit), `Category_ID`, `Image_URL` (on create). Displays DB `SIGNAL` errors verbatim in an alert banner. |
-| **3.2 Catalog List** | `/products` | `sp_SearchProducts`, `sp_DeleteProduct` | Search input, hierarchical Category dropdown, Min/Max price inputs, In-Stock checkbox, Sort dropdown, Pagination controls. Row actions: **Edit** (opens 3.1), **Delete** (confirmation modal + verbatim blocked-delete message). |
-| **3.3 Analytics** | `/analytics` | `sp_GetTopSellingShops`, `fn_CalculateBuyerTier`, `fn_CalculateProductNetRevenue` | 3 panels: (1) Top Shops table with date/threshold/Top-N inputs; (2) Buyer Tier comparison table (`BUYER.Membership_Tier` stored vs `SELECT fn_CalculateBuyerTier(User_ID)` computed); (3) Product + Year Net Revenue calculator (`SELECT fn_CalculateProductNetRevenue(...)`). |
+| **Shared Layout** | All | `USER` $\bowtie$ (`SELLER` / `ADMINISTRATOR`) | Top navbar **Acting User (`RequesterID`)** selector (`POST /set-user`) stored in `session['acting_user_id']`, passed to all 2.1 procedures. |
+| **3.1 Product Form** | `/products/new`, `/products/<id>/edit`, `POST /products/<id>/delete` | `sp_InsertProduct`, `sp_UpdateProduct`, `sp_DeleteProduct` | Fields: `Product_Name`, `Unit_Price`, `Stock_Quantity` (+ "Set to 0" shortcut on edit), `Description`, `Seller_ID` (locked on edit), `Category_ID`, `Image_URL` (on create). Client validation + verbatim DB `SIGNAL` error banner. |
+| **3.2 Catalog List** | `/catalog/` | `sp_SearchProducts`, `sp_DeleteProduct` | Search input, hierarchical Category dropdown, Min/Max price inputs, In-Stock checkbox, Sort dropdown, Pagination controls. Row actions: **Edit** (opens 3.1), **Delete** (confirmation modal + verbatim blocked-delete message). |
+| **3.3 Analytics** | `/analytics/` | `sp_GetTopSellingShops`, `fn_CalculateBuyerTier`, `fn_CalculateProductNetRevenue` | 3 panels: (1) Top Shops table with date/threshold/Top-N inputs; (2) Buyer Tier comparison table (`BUYER.Membership_Tier` stored vs `SELECT fn_CalculateBuyerTier(User_ID)` computed); (3) Product + Year Net Revenue calculator (`SELECT fn_CalculateProductNetRevenue(...)`). |

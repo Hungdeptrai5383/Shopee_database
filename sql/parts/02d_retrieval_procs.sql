@@ -47,9 +47,9 @@ BEGIN
         SUM(hi.Quantity) AS Total_Units_Sold,
         SUM(hi.Quantity * hi.Unit_Price) AS Gross_Revenue
     FROM SELLER s
-    JOIN USERS u ON u.User_ID = s.User_ID
+    JOIN USER u ON u.User_ID = s.User_ID
     JOIN ORDERS o ON o.Seller_ID = s.User_ID
-    JOIN ORDER_ITEM hi ON hi.Order_ID = o.Order_ID
+    JOIN HAS_ITEM hi ON hi.Order_ID = o.Order_ID
     WHERE o.Order_Status = 'Delivered Successfully'
       AND (p_FromDate IS NULL OR DATE(o.Order_Date) >= p_FromDate)
       AND (p_ToDate IS NULL OR DATE(o.Order_Date) <= p_ToDate)

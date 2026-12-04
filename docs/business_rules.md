@@ -18,7 +18,7 @@
 ### 2.1 `USER.Account_Status`
 * **Allowed Values:** `'Active'`, `'Inactive'`, `'Banned'` (default `'Active'`).
 * **Rules:**
-  * Only `'Active'` sellers can insert or update listings in `PRODUCT`.
+  * Only `'Active'` sellers can receive new product listings in `PRODUCT`; creating, updating, or deleting a listing requires an `'Active'` owning seller or an `'Active'` administrator (`p_RequesterID`).
   * Only `'Active'` buyers can redeem `Reward_Points` when placing or updating an order (Assignment 1, Constraint 5).
 
 ### 2.2 `ORDERS.Order_Status`
@@ -88,8 +88,8 @@ Calculated over all orders of the buyer where `Order_Status = 'Delivered Success
 * **Shop Gross Revenue (`sp_GetTopSellingShops`):**
   $$\sum (\text{HAS\_ITEM.Quantity} \times \text{HAS\_ITEM.Unit\_Price}) \quad \text{across orders with } \text{Order\_Status} = \text{'Delivered Successfully'}$$
 * **Product Net Revenue (`fn_CalculateProductNetRevenue`):**
-  For each `'Delivered Successfully'` order in the target year containing `Product_ID`, allocate the order's total discount ($D_{\text{voucher}} + D_{\text{points}}$) proportionally to the line item's share of the order subtotal:
-  $$\text{Line\_Net} = \text{Line\_Gross} - \left(\text{Order\_Total\_Discount} \times \frac{\text{Line\_Gross}}{\text{Order\_Subtotal}}\right)$$
+  For each `'Delivered Successfully'` order in the target year containing `Product_ID`, allocate the order's effective discount ($\text{Order\_Effective\_Discount} = \text{Order\_Subtotal} - \text{Total\_Amount} = \min(\text{Order\_Subtotal},\ D_{\text{voucher}} + D_{\text{points}})$) proportionally to the line item's share of the order subtotal (guaranteeing $\text{Line\_Net} \ge 0$):
+  $$\text{Line\_Net} = \text{Line\_Gross} - \left(\text{Order\_Effective\_Discount} \times \frac{\text{Line\_Gross}}{\text{Order\_Subtotal}}\right)$$
 
 ---
 
