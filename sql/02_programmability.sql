@@ -20,6 +20,160 @@ SET NAMES utf8mb4;
 -- TODO: implement (this stub is comments only so the build runs clean).
 -- =====================================================================
 
+
+DELIMITER //
+
+DROP PROCEDURE IF EXISTS sp_SearchProducts//
+
+CREATE PROCEDURE sp_SearchProducts(
+    IN p_Keyword VARCHAR(200),
+    IN p_CategoryID INT,
+    IN p_MinPrice DECIMAL(15,0),
+    IN p_MaxPrice DECIMAL(15,0),
+    IN p_InStockOnly TINYINT(1),
+    IN p_SortBy VARCHAR(20),
+    IN p_Page INT,
+    IN p_PageSize INT
+)
+BEGIN
+    DECLARE v_Offset INT;
+
+    -- 1. Input Validation
+    IF p_MinPrice IS NOT NULL
+       AND p_MaxPrice IS NOT NULL
+       AND p_MinPrice > p_MaxPrice THEN
+
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Minimum price cannot exceed maximum price.';
+
+    END IF;
+
+    IF p_Page IS NULL
+       OR p_Page < 1
+       OR p_PageSize IS NULL
+       OR p_PageSize < 1 THEN
+
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Page and PageSize must be at least 1.';
+
+    END IF;
+
+    SET v_Offset = (p_Page - 1) * p_PageSize;
+
+
+    -- 2. Query Execution with Recursive Subcategory CTE
+    WITH RECURSIVE CategoryTree AS (
+        SELECT Category_ID
+        FROM CATEGORY
+        WHERE Category_ID = p_CategoryID
+
+        UNION ALL
+
+        SELECT c.Category_ID
+        FROM CATEGORY c
+        JOIN CategoryTree ct
+            ON c.Parent_Category_ID = ct.Category_ID
+    )
+
+    SELECT
+        p.Product_ID,
+        p.Product_Name,
+        p.Unit_Price,
+        p.Stock_Quantity,
+        p.Avg_Rating,
+        p.Description,
+        p.Category_ID,
+        c.Category_Name,
+        p.Seller_ID,
+        s.Shop_Name,
+        u.Account_Status AS Seller_Status,
+
+        (
+            SELECT Image_URL
+            FROM PRODUCT_IMAGE pi
+            WHERE pi.Product_ID = p.Product_ID
+            LIMIT 1
+        ) AS Primary_Image_URL,
+
+        COUNT(*) OVER() AS Total_Count
+
+    FROM PRODUCT p
+
+    JOIN CATEGORY c
+        ON p.Category_ID = c.Category_ID
+
+    JOIN SELLER s
+        ON p.Seller_ID = s.User_ID
+
+    JOIN USER u
+        ON s.User_ID = u.User_ID
+
+    WHERE
+        (
+            p_Keyword IS NULL
+            OR p_Keyword = ''
+            OR p.Product_Name LIKE CONCAT('%', p_Keyword, '%')
+            OR p.Description LIKE CONCAT('%', p_Keyword, '%')
+            OR s.Shop_Name LIKE CONCAT('%', p_Keyword, '%')
+        )
+
+        AND (
+            p_CategoryID IS NULL
+            OR p.Category_ID IN (
+                SELECT Category_ID
+                FROM CategoryTree
+            )
+        )
+
+        AND (
+            p_MinPrice IS NULL
+            OR p.Unit_Price >= p_MinPrice
+        )
+
+        AND (
+            p_MaxPrice IS NULL
+            OR p.Unit_Price <= p_MaxPrice
+        )
+
+        AND (
+            p_InStockOnly IS NULL
+            OR p_InStockOnly = 0
+            OR p.Stock_Quantity > 0
+        )
+
+    ORDER BY
+        CASE
+            WHEN p_SortBy = 'price_asc'
+            THEN p.Unit_Price
+        END ASC,
+
+        CASE
+            WHEN p_SortBy = 'price_desc'
+            THEN p.Unit_Price
+        END DESC,
+
+        CASE
+            WHEN p_SortBy = 'name_asc'
+            THEN p.Product_Name
+        END ASC,
+
+        CASE
+            WHEN p_SortBy = 'rating_desc'
+            THEN p.Avg_Rating
+        END DESC,
+
+        CASE
+            WHEN p_SortBy IS NULL
+                 OR p_SortBy = 'newest'
+            THEN p.Product_ID
+        END DESC
+
+    LIMIT p_PageSize OFFSET v_Offset;
+
+END//
+
+DELIMITER ;
+
 -- >>>>>>>>>> parts/02e_functions.sql
 -- =====================================================================
 -- 02e_functions.sql | Owner: Huy | Plan: M12 + M13 (2.4)
@@ -30,22 +184,462 @@ SET NAMES utf8mb4;
 -- =====================================================================
 
 -- >>>>>>>>>> parts/02b_triggers_order_derived.sql
+USE shopee_vn;
+SET NAMES utf8mb4;
+
+DELIMITER $$
+
+-- ---------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------
+DROP FUNCTION IF EXISTS fn_OrderSubtotal$$
+CREATE FUNCTION fn_OrderSubtotal(p_OrderID INT) RETURNS DECIMAL(15,0)
+READS SQL DATA
+BEGIN
+  DECLARE v_sub DECIMAL(15,0);
+  SELECT COALESCE(SUM(Quantity * Unit_Price), 0) INTO v_sub
+  FROM HAS_ITEM WHERE Order_ID = p_OrderID;
+  RETURN v_sub;
+END$$
+
+-- Per voucher: MIN(subtotal * pct / 100, Max_Discount_Value); the sum of all
+-- vouchers is capped at the subtotal.
+DROP FUNCTION IF EXISTS fn_OrderVoucherDiscount$$
+CREATE FUNCTION fn_OrderVoucherDiscount(p_OrderID INT) RETURNS DECIMAL(15,0)
+READS SQL DATA
+BEGIN
+  DECLARE v_sub  DECIMAL(15,0);
+  DECLARE v_disc DECIMAL(15,0);
+  SET v_sub = fn_OrderSubtotal(p_OrderID);
+  SELECT COALESCE(SUM(LEAST(FLOOR(v_sub * p.Discount_Percentage / 100), p.Max_Discount_Value)), 0)
+    INTO v_disc
+  FROM USE_VOUCHER uv JOIN PROMOTION p ON p.Promotion_ID = uv.Promotion_ID
+  WHERE uv.Order_ID = p_OrderID;
+  RETURN LEAST(v_disc, v_sub);
+END$$
+
+-- Reward_Points = points earned on Delivered orders - points redeemed on
+-- non-cancelled orders (a cancelled order refunds its redeemed points).
+DROP PROCEDURE IF EXISTS sp_RecalcBuyerPoints$$
+CREATE PROCEDURE sp_RecalcBuyerPoints(IN p_BuyerID INT)
+BEGIN
+  DECLARE v_points BIGINT;
+  DECLARE v_msg VARCHAR(255);
+  SELECT COALESCE(SUM(CASE WHEN Order_Status = 'Delivered Successfully' THEN Points_Earned ELSE 0 END), 0)
+       - COALESCE(SUM(CASE WHEN Order_Status <> 'Cancelled' THEN Points_Redeemed ELSE 0 END), 0)
+    INTO v_points
+  FROM ORDERS WHERE Buyer_ID = p_BuyerID;
+
+  IF v_points < 0 THEN
+    SET v_msg = CONCAT('Reward_Points for buyer ', p_BuyerID,
+                       ' would become negative (', v_points, '): redeemed points exceed earned points');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+
+  UPDATE BUYER SET Reward_Points = v_points WHERE User_ID = p_BuyerID;
+END$$
+
+-- ---------------------------------------------------------------------
+-- Total participation: every BUYER has exactly one CART
+-- (UNIQUE(Buyer_ID) gives "at most one", this gives "at least one")
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_buyer_ai_create_cart$$
+CREATE TRIGGER trg_buyer_ai_create_cart AFTER INSERT ON BUYER
+FOR EACH ROW
+BEGIN
+  INSERT INTO CART (Buyer_ID) VALUES (NEW.User_ID);
+END$$
+
+-- ---------------------------------------------------------------------
+-- ORDERS: validation on INSERT  (A1 constraint 5 + lifecycle start)
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_orders_bi_validate$$
+CREATE TRIGGER trg_orders_bi_validate BEFORE INSERT ON ORDERS
+FOR EACH ROW
+BEGIN
+  DECLARE v_acct   VARCHAR(10);
+  DECLARE v_points INT;
+  DECLARE v_msg    VARCHAR(255);
+
+  IF NEW.Order_Status <> 'Pending' THEN
+    SET v_msg = CONCAT('A new order must start as Pending (received ''', NEW.Order_Status, ''')');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+
+  IF NEW.Points_Redeemed > 0 THEN
+    SELECT u.Account_Status, b.Reward_Points INTO v_acct, v_points
+    FROM BUYER b JOIN USER u ON u.User_ID = b.User_ID
+    WHERE b.User_ID = NEW.Buyer_ID;
+
+    IF v_acct IS NOT NULL AND v_acct <> 'Active' THEN
+      SET v_msg = CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
+                         NEW.Buyer_ID, ' is ', v_acct, ')');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+    IF NEW.Points_Redeemed > v_points THEN
+      SET v_msg = CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
+                         ') exceeds the buyer''s available Reward_Points (', v_points, ')');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+  END IF;
+
+  -- derived values start at 0: the order has no items yet
+  SET NEW.Total_Amount  = 0;
+  SET NEW.Points_Earned = 0;
+END$$
+
+-- ---------------------------------------------------------------------
+-- ORDERS: validation on UPDATE (A1 constraints 2 and 5)
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_orders_bu_validate$$
+CREATE TRIGGER trg_orders_bu_validate BEFORE UPDATE ON ORDERS
+FOR EACH ROW
+BEGIN
+  DECLARE v_acct   VARCHAR(10);
+  DECLARE v_points INT;
+  DECLARE v_items  INT;
+  DECLARE v_latest VARCHAR(20);
+  DECLARE v_msg    VARCHAR(255);
+
+  IF NEW.Buyer_ID <> OLD.Buyer_ID OR NEW.Seller_ID <> OLD.Seller_ID THEN
+    SET v_msg = CONCAT('Buyer_ID and Seller_ID of order ', OLD.Order_ID, ' cannot be changed');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+
+  -- Order lifecycle (constraint 2):
+  -- Pending -> Processing -> In Transit -> Delivered Successfully; Cancelled only from Pending/Processing
+  IF NEW.Order_Status <> OLD.Order_Status THEN
+    IF OLD.Order_Status IN ('Delivered Successfully', 'Cancelled') THEN
+      SET v_msg = CONCAT('Order ', OLD.Order_ID, ' is ''', OLD.Order_Status,
+                         ''' (final) and cannot change to ''', NEW.Order_Status, '''');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    ELSEIF NEW.Order_Status = 'Cancelled' THEN
+      IF OLD.Order_Status NOT IN ('Pending', 'Processing') THEN
+        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' cannot be cancelled: it is already ''',
+                           OLD.Order_Status, ''' (only Pending or Processing orders can be cancelled)');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+      END IF;
+    ELSEIF NOT ((OLD.Order_Status = 'Pending'    AND NEW.Order_Status = 'Processing')
+             OR (OLD.Order_Status = 'Processing' AND NEW.Order_Status = 'In Transit')
+             OR (OLD.Order_Status = 'In Transit' AND NEW.Order_Status = 'Delivered Successfully')) THEN
+      SET v_msg = CONCAT('Invalid status change for order ', OLD.Order_ID, ': ''', OLD.Order_Status,
+                         ''' -> ''', NEW.Order_Status, '''');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    -- every order that is processed must contain at least one item
+    IF NEW.Order_Status = 'Processing' THEN
+      SELECT COUNT(*) INTO v_items FROM HAS_ITEM WHERE Order_ID = OLD.Order_ID;
+      IF v_items = 0 THEN
+        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' has no items and cannot move to Processing');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+      END IF;
+    END IF;
+
+    -- Delivered only when the LATEST tracking row says Delivered (insert the tracking row first)
+    IF NEW.Order_Status = 'Delivered Successfully' THEN
+      SELECT Delivery_Status INTO v_latest
+      FROM DELIVERY_TRACKING WHERE Order_ID = OLD.Order_ID
+      ORDER BY Status_Timestamp DESC, Tracking_ID DESC LIMIT 1;
+      IF v_latest IS NULL OR v_latest <> 'Delivered' THEN
+        SET v_msg = CONCAT('Order ', OLD.Order_ID, ' cannot be Delivered Successfully: latest tracking status is ',
+                           IFNULL(CONCAT('''', v_latest, ''''), 'missing'));
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+      END IF;
+    END IF;
+  END IF;
+
+  -- Points redemption (constraint 5)
+  IF NEW.Points_Redeemed <> OLD.Points_Redeemed THEN
+    IF OLD.Order_Status <> 'Pending' THEN
+      SET v_msg = CONCAT('Points_Redeemed of order ', OLD.Order_ID,
+                         ' can only be changed while the order is Pending (status: ''', OLD.Order_Status, ''')');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+    SELECT u.Account_Status, b.Reward_Points INTO v_acct, v_points
+    FROM BUYER b JOIN USER u ON u.User_ID = b.User_ID
+    WHERE b.User_ID = NEW.Buyer_ID;
+
+    IF NEW.Points_Redeemed > OLD.Points_Redeemed AND v_acct <> 'Active' THEN
+      SET v_msg = CONCAT('Reward points can only be redeemed by an Active buyer account (buyer ',
+                         NEW.Buyer_ID, ' is ', v_acct, ')');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+    IF NEW.Points_Redeemed > v_points + OLD.Points_Redeemed THEN
+      SET v_msg = CONCAT('Points_Redeemed (', NEW.Points_Redeemed,
+                         ') exceeds the buyer''s available Reward_Points (', v_points + OLD.Points_Redeemed, ')');
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+  END IF;
+END$$
+
+-- ---------------------------------------------------------------------
+-- ORDERS: derived attributes, in dependency order (Total_Amount first)
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_orders_bu_derive$$
+CREATE TRIGGER trg_orders_bu_derive BEFORE UPDATE ON ORDERS
+FOR EACH ROW FOLLOWS trg_orders_bu_validate
+BEGIN
+  DECLARE v_sub  DECIMAL(15,0);
+  DECLARE v_disc DECIMAL(15,0);
+
+  -- 1) Total_Amount = MAX(0, subtotal - voucher discounts - Points_Redeemed * 100)
+  SET v_sub  = fn_OrderSubtotal(NEW.Order_ID);
+  SET v_disc = fn_OrderVoucherDiscount(NEW.Order_ID);
+  SET NEW.Total_Amount = GREATEST(0, v_sub - v_disc - NEW.Points_Redeemed * 100);
+
+  -- 2) Points_Earned depends on Total_Amount (1 point per 10,000 VND) and only counts when Delivered
+  SET NEW.Points_Earned = IF(NEW.Order_Status = 'Delivered Successfully',
+                             FLOOR(NEW.Total_Amount / 10000), 0);
+END$$
+
+-- 3) BUYER.Reward_Points depends on Points_Earned / Points_Redeemed of all the buyer's orders
+DROP TRIGGER IF EXISTS trg_orders_ai_points$$
+CREATE TRIGGER trg_orders_ai_points AFTER INSERT ON ORDERS
+FOR EACH ROW
+BEGIN
+  CALL sp_RecalcBuyerPoints(NEW.Buyer_ID);
+END$$
+
+DROP TRIGGER IF EXISTS trg_orders_au_points$$
+CREATE TRIGGER trg_orders_au_points AFTER UPDATE ON ORDERS
+FOR EACH ROW
+BEGIN
+  CALL sp_RecalcBuyerPoints(NEW.Buyer_ID);
+END$$
+
+-- ---------------------------------------------------------------------
+-- HAS_ITEM / USE_VOUCHER: any change re-derives the parent order.
+-- "Touching" the order fires the ORDERS BEFORE/AFTER UPDATE triggers above.
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_hasitem_ai_total$$
+CREATE TRIGGER trg_hasitem_ai_total AFTER INSERT ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
+END$$
+
+DROP TRIGGER IF EXISTS trg_hasitem_au_total$$
+CREATE TRIGGER trg_hasitem_au_total AFTER UPDATE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
+  IF OLD.Order_ID <> NEW.Order_ID THEN
+    UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_hasitem_ad_total$$
+CREATE TRIGGER trg_hasitem_ad_total AFTER DELETE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;
+END$$
+
+-- Voucher must be valid on the order date, and only on a Pending order
+DROP TRIGGER IF EXISTS trg_voucher_bi$$
+CREATE TRIGGER trg_voucher_bi BEFORE INSERT ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  DECLARE v_status VARCHAR(25);
+  DECLARE v_odate  DATE;
+  DECLARE v_start  DATE;
+  DECLARE v_end    DATE;
+  DECLARE v_msg    VARCHAR(255);
+
+  SELECT Order_Status, DATE(Order_Date) INTO v_status, v_odate
+  FROM ORDERS WHERE Order_ID = NEW.Order_ID;
+  SELECT Start_Date, End_Date INTO v_start, v_end
+  FROM PROMOTION WHERE Promotion_ID = NEW.Promotion_ID;
+
+  IF v_status IS NOT NULL AND v_status <> 'Pending' THEN
+    SET v_msg = CONCAT('A voucher can only be applied to a Pending order (order ',
+                       NEW.Order_ID, ' is ''', v_status, ''')');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+  IF v_odate IS NOT NULL AND v_start IS NOT NULL AND (v_odate < v_start OR v_odate > v_end) THEN
+    SET v_msg = CONCAT('Promotion ', NEW.Promotion_ID, ' is valid ', v_start, ' to ', v_end,
+                       ' and cannot be used on order ', NEW.Order_ID, ' dated ', v_odate);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_ai_total$$
+CREATE TRIGGER trg_voucher_ai_total AFTER INSERT ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_ad_total$$
+CREATE TRIGGER trg_voucher_ad_total AFTER DELETE ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;
+END$$
+
+-- ---------------------------------------------------------------------
+-- DELIVERY_TRACKING: Status_Timestamp >= Order_Date (A1 constraint 8).
+-- One shared procedure so the INSERT and UPDATE triggers do not duplicate logic.
+-- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_CheckTrackingTimestamp$$
+CREATE PROCEDURE sp_CheckTrackingTimestamp(IN p_OrderID INT, IN p_Timestamp DATETIME)
+BEGIN
+  DECLARE v_odate DATETIME;
+  DECLARE v_msg   VARCHAR(255);
+  SELECT Order_Date INTO v_odate FROM ORDERS WHERE Order_ID = p_OrderID;
+  IF v_odate IS NOT NULL AND p_Timestamp < v_odate THEN
+    SET v_msg = CONCAT('Status_Timestamp (', p_Timestamp, ') is earlier than Order_Date (',
+                       v_odate, ') of order ', p_OrderID);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_tracking_bi_validate$$
+CREATE TRIGGER trg_tracking_bi_validate BEFORE INSERT ON DELIVERY_TRACKING
+FOR EACH ROW
+BEGIN
+  CALL sp_CheckTrackingTimestamp(NEW.Order_ID, NEW.Status_Timestamp);
+END$$
+
+DROP TRIGGER IF EXISTS trg_tracking_bu_validate$$
+CREATE TRIGGER trg_tracking_bu_validate BEFORE UPDATE ON DELIVERY_TRACKING
+FOR EACH ROW
+BEGIN
+  CALL sp_CheckTrackingTimestamp(NEW.Order_ID, NEW.Status_Timestamp);
+END$$
+
+DELIMITER ;
+-- >>>>>>>>>> parts/02c_trigger_inventory.sql
 -- =====================================================================
--- 02b_triggers_order_derived.sql | Owner: Hung-P | Plan: M2 (2.2.2)
--- sp_RecalcOrder; ORDER_ITEM/USE_VOUCHER triggers; trg_orders_bu_derive; trg_orders_au_points; validation triggers (constraints 2, 5, voucher window); trg_buyer_ai_create_cart
+-- 02c_trigger_inventory.sql | Owner: Hung-D | Plan: M7 (2.2.1)
+-- Inventory trigger on HAS_ITEM I/U/D and ORDERS status; include the table 'DML event, violation, behaviour'
 -- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
 --        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
 -- TODO: implement (this stub is comments only so the build runs clean).
 -- =====================================================================
 
--- >>>>>>>>>> parts/02c_trigger_inventory.sql
--- =====================================================================
--- 02c_trigger_inventory.sql | Owner: Hung-D | Plan: M7 (2.2.1)
--- Inventory trigger on ORDER_ITEM I/U/D and ORDERS status; include the table 'DML event, violation, behaviour'
--- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
---        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
--- TODO: implement (this stub is comments only so the build runs clean).
--- =====================================================================
+
+DELIMITER //
+
+-- 1. BEFORE INSERT ON HAS_ITEM:
+-- Validate Seller Ownership & Stock Availability
+CREATE TRIGGER trg_orderitem_bi_inventory
+BEFORE INSERT ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    DECLARE v_OrderSellerID INT;
+    DECLARE v_ProductSellerID INT;
+    DECLARE v_CurrentStock INT;
+
+    SELECT Seller_ID
+    INTO v_OrderSellerID
+    FROM ORDERS
+    WHERE Order_ID = NEW.Order_ID;
+
+    SELECT Seller_ID, Stock_Quantity
+    INTO v_ProductSellerID, v_CurrentStock
+    FROM PRODUCT
+    WHERE Product_ID = NEW.Product_ID;
+
+    IF v_OrderSellerID <> v_ProductSellerID THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Order item product does not belong to the order seller.';
+    END IF;
+
+    IF NEW.Quantity > v_CurrentStock THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Requested quantity exceeds available stock quantity.';
+    END IF;
+END//
+
+
+-- 2. AFTER INSERT ON HAS_ITEM:
+-- Deduct Available Stock
+CREATE TRIGGER trg_orderitem_ai_deduct_stock
+AFTER INSERT ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    UPDATE PRODUCT
+    SET Stock_Quantity = Stock_Quantity - NEW.Quantity
+    WHERE Product_ID = NEW.Product_ID;
+END//
+
+
+-- 3. BEFORE UPDATE ON HAS_ITEM:
+-- Validate Quantity Increase
+CREATE TRIGGER trg_orderitem_bu_inventory
+BEFORE UPDATE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    DECLARE v_CurrentStock INT;
+    DECLARE v_Delta INT;
+
+    SET v_Delta = NEW.Quantity - OLD.Quantity;
+
+    IF v_Delta > 0 THEN
+        SELECT Stock_Quantity
+        INTO v_CurrentStock
+        FROM PRODUCT
+        WHERE Product_ID = NEW.Product_ID;
+
+        IF v_Delta > v_CurrentStock THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Insufficient stock quantity for quantity increase.';
+        END IF;
+    END IF;
+END//
+
+
+-- 4. AFTER UPDATE ON HAS_ITEM:
+-- Adjust Stock Delta
+CREATE TRIGGER trg_orderitem_au_adjust_stock
+AFTER UPDATE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    DECLARE v_Delta INT;
+
+    SET v_Delta = NEW.Quantity - OLD.Quantity;
+
+    IF v_Delta <> 0 THEN
+        UPDATE PRODUCT
+        SET Stock_Quantity = Stock_Quantity - v_Delta
+        WHERE Product_ID = NEW.Product_ID;
+    END IF;
+END//
+
+
+-- 5. AFTER DELETE ON HAS_ITEM:
+-- Restore Stock
+CREATE TRIGGER trg_orderitem_ad_restore_stock
+AFTER DELETE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    UPDATE PRODUCT
+    SET Stock_Quantity = Stock_Quantity + OLD.Quantity
+    WHERE Product_ID = OLD.Product_ID;
+END//
+
+
+-- 6. AFTER UPDATE ON ORDERS:
+-- Restore Stock when Order is Cancelled
+CREATE TRIGGER trg_orders_au_restore_cancelled_stock
+AFTER UPDATE ON ORDERS
+FOR EACH ROW
+BEGIN
+    IF NEW.Order_Status = 'Cancelled'
+       AND OLD.Order_Status <> 'Cancelled' THEN
+
+        UPDATE PRODUCT p
+        JOIN HAS_ITEM oi
+            ON p.Product_ID = oi.Product_ID
+        SET p.Stock_Quantity = p.Stock_Quantity + oi.Quantity
+        WHERE oi.Order_ID = NEW.Order_ID;
+
+    END IF;
+END//
+
+DELIMITER ;
 
 -- >>>>>>>>>> parts/02f_trigger_review.sql
 -- =====================================================================

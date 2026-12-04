@@ -2,12 +2,104 @@
 Panels: top shops (sp_GetTopSellingShops), buyer tier (stored vs fn_CalculateBuyerTier),
 product net revenue (fn_CalculateProductNetRevenue). Validate dates and thresholds.
 """
-from flask import Blueprint, render_template
+
+from flask import (
+    Blueprint,
+    render_template,
+    request
+)
+
+import db
+
 
 bp = Blueprint("analytics", __name__, url_prefix="/analytics")
 
 
-@bp.route("/")
+@bp.route("", methods=["GET"])
 def dashboard():
-    # TODO: db.call_proc("sp_GetTopSellingShops", (...)); db.call_fn("fn_CalculateBuyerTier", (id,))
-    return render_template("analytics.html")
+    """
+    Screen 3.3: Performance & Sales Analytics Dashboard.
+    """
+
+    # -----------------------------------------------------------------
+    # PANEL 1: Top Performing Shops (Gọi sp_GetTopSellingShops)
+    # -----------------------------------------------------------------
+    from_date = request.args.get("from_date", "2024-01-01") or None
+    to_date = request.args.get("to_date", "2024-12-31") or None
+    min_revenue = request.args.get("min_revenue", 0, type=float)
+    min_orders = request.args.get("min_orders", 0, type=int)
+    top_n = request.args.get("top_n", 5, type=int)
+
+    top_shops = []
+
+    try:
+        top_shops = db.query(
+            "CALL sp_GetTopSellingShops(%s, %s, %s, %s, %s)",
+            [
+                from_date,
+                to_date,
+                min_revenue,
+                min_orders,
+                top_n
+            ]
+        )
+    except db.DBError:
+        top_shops = []
+
+
+    # -----------------------------------------------------------------
+    # PANEL 2: Buyer Tier Comparison (Gọi fn_CalculateBuyerTier)
+    # -----------------------------------------------------------------
+    buyer_id = request.args.get("buyer_id", type=int)
+    buyer_tier_info = None
+
+    if buyer_id:
+        stored = db.query_one(
+            "SELECT Membership_Tier FROM BUYER WHERE User_ID = %s",
+            [buyer_id]
+        )
+
+        if stored:
+            calc_res = db.query_one(
+                "SELECT fn_CalculateBuyerTier(%s) AS tier",
+                [buyer_id]
+            )
+
+            buyer_tier_info = {
+                "buyer_id": buyer_id,
+                "stored_tier": stored.get("Membership_Tier", "N/A"),
+                "calculated_tier": (
+                    calc_res.get("tier", "N/A")
+                    if calc_res
+                    else "N/A"
+                )
+            }
+
+
+    # -----------------------------------------------------------------
+    # PANEL 3: Product Net Revenue (Gọi fn_CalculateProductNetRevenue)
+    # -----------------------------------------------------------------
+    net_prod_id = request.args.get("net_prod_id", type=int)
+    net_year = request.args.get("net_year", 2024, type=int)
+
+    net_revenue = None
+
+    if net_prod_id and net_year:
+        rev_res = db.query_one(
+            "SELECT fn_CalculateProductNetRevenue(%s, %s) AS net_rev",
+            [net_prod_id, net_year]
+        )
+
+        if rev_res:
+            net_revenue = rev_res.get("net_rev")
+
+
+    # -----------------------------------------------------------------
+    # Render Analytics Dashboard
+    # -----------------------------------------------------------------
+    return render_template(
+        "analytics.html",
+        top_shops=top_shops,
+        buyer_tier_info=buyer_tier_info,
+        net_revenue=net_revenue
+    )

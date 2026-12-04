@@ -1,6 +1,6 @@
 -- =====================================================================
 -- 03a_catalog_data.sql | Owner: Hieu | Plan: M5
--- USERS, BUYER, SELLER, SHIPPER, ADMINISTRATOR, SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE, PROMOTION, CART, CART_ITEM, AUDIT, INSPECT
+-- USER, BUYER, SELLER, SHIPPER, ADMINISTRATOR, SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE, PROMOTION, CART, CART_ITEM, AUDIT, INSPECT
 -- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
 --        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
 -- TODO: implement (this stub is comments only so the build runs clean).
