@@ -13,7 +13,7 @@
 --   so schema, programmability, and 03a_catalog_data.sql are loaded.
 --
 -- Usage (PowerShell):
---   Get-Content -Encoding UTF8 sql\test_hieu_m4_m5_m17.sql | mysql -u root -p --default-character-set=utf8mb4 shopee_vn
+--   Get-Content -Encoding UTF8 tests\test_hieu_m4_m5_m17.sql | mysql -u root -p --default-character-set=utf8mb4 shopee_vn
 -- =====================================================================
 
 USE shopee_vn;
@@ -353,7 +353,6 @@ BEGIN
   VALUES ('2026-06-04 10:00:00', 'Pending', 'Test Addr 3', 'E-Wallet', 0, 3, 7);
   SET v_o3 = LAST_INSERT_ID();
   INSERT INTO HAS_ITEM (Order_ID, Product_ID, Quantity, Unit_Price) VALUES (v_o3, v_p1, 1, 11900000);
-  INSERT INTO HAS_ITEM (Order_ID, Product_ID, Quantity, Unit_Price) VALUES (v_o3, v_p2, 1, 850000);
   UPDATE ORDERS SET Order_Status = 'Processing' WHERE Order_ID = v_o3;
   UPDATE ORDERS SET Order_Status = 'In Transit' WHERE Order_ID = v_o3;
   INSERT INTO DELIVERY_TRACKING (Order_ID, Delivery_Status, Status_Timestamp, Delivery_Notes, Shipper_ID)

@@ -13,6 +13,9 @@
 --                      per seller; Unit_Price > 0; Stock_Quantity >= 0.
 --                      (Seller_ID is immutable; no reserved-stock check per D2.)
 --   sp_DeleteProduct : Product exists; Requester active & (owner or Admin);
+--                      Purpose: remove mistakenly created, duplicate-draft, or
+--                      discontinued listings that have zero order/review history
+--                      to keep the catalog clean without breaking auditability.
 --                      Blocked if referenced by HAS_ITEM or REVIEW (advise
 --                      setting Stock_Quantity = 0). Otherwise deletes
 --                      CONTAINS, PRODUCT_IMAGE, INSPECT, PRODUCT atomically.

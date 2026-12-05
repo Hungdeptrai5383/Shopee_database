@@ -16,7 +16,7 @@
       <input class="form-control" id="keyword" name="keyword" value="{{ keyword or '' }}" placeholder="Product name, description or shop">
     </div>
     <div class="col-lg-2 col-md-4">
-      <label class="form-label" for="category_id">Category ID</label>
+      <label class="form-label" for="category_id">Category</label>
       <select class="form-select" id="category_id" name="category_id">
         <option value="">All categories</option>
         {% for category in categories %}
@@ -26,11 +26,11 @@
     </div>
     <div class="col-lg-3 col-md-4">
       <label class="form-label" for="min_price">Min price (₫)</label>
-      <input class="form-control" id="min_price" name="min_price" type="number" min="0" step="1" value="{{ min_price if min_price is not none else '' }}" placeholder="0">
+      <input class="form-control" id="min_price" name="min_price" type="number" min="0" step="1" value="{{ min_price_input if min_price_input is defined else (min_price if min_price is not none else '') }}" placeholder="0">
     </div>
     <div class="col-lg-3 col-md-4">
       <label class="form-label" for="max_price">Max price (₫)</label>
-      <input class="form-control" id="max_price" name="max_price" type="number" min="0" step="1" value="{{ max_price if max_price is not none else '' }}" placeholder="Any">
+      <input class="form-control" id="max_price" name="max_price" type="number" min="0" step="1" value="{{ max_price_input if max_price_input is defined else (max_price if max_price is not none else '') }}" placeholder="Any">
     </div>
     <div class="col-lg-3 col-md-6">
       <label class="form-label" for="sort_by">Sort by</label>

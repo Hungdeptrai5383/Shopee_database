@@ -1,4 +1,5 @@
 """Flask entry point. Run from the repo root:  python app/app.py"""
+from urllib.parse import urlparse
 from flask import Flask, render_template, request, redirect, session, flash, url_for, jsonify
 
 import db
@@ -6,6 +7,19 @@ from config import SECRET_KEY
 from routes.product_form import bp as product_form_bp   # screen 3.1 (Hieu)
 from routes.catalog import bp as catalog_bp             # screen 3.2 (Hung-D)
 from routes.analytics import bp as analytics_bp         # screen 3.3 (Hung-D)
+
+
+def _safe_redirect_target(referrer, fallback):
+    """Return a safe same-origin redirect URL, avoiding GET self-redirect loops."""
+    if not referrer:
+        return fallback
+    ref = urlparse(referrer)
+    cur = urlparse(request.url)
+    if ref.netloc and ref.netloc != cur.netloc:
+        return fallback
+    if request.method == "GET" and ref.path == cur.path and ref.query == cur.query:
+        return fallback
+    return referrer
 
 
 def create_app():
@@ -38,22 +52,28 @@ def create_app():
     @app.route("/health")
     def health():
         """Proof that the app is connected to the live database (required for app points)."""
-        info = db.query_one(
-            "SELECT DATABASE() AS db, VERSION() AS version, "
-            "(SELECT COUNT(*) FROM information_schema.tables "
-            " WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE') AS tables_count")
-        return jsonify(connected=True, **info)
+        try:
+            info = db.query_one(
+                "SELECT DATABASE() AS db, VERSION() AS version, "
+                "(SELECT COUNT(*) FROM information_schema.tables "
+                " WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE') AS tables_count")
+            return jsonify(connected=True, **info)
+        except db.DBError as err:
+            return jsonify(connected=False, error=str(err)), 503
 
     @app.post("/set-user")
     def set_user():
         uid = request.form.get("user_id", type=int)
         session["acting_user_id"] = uid
-        return redirect(request.referrer or url_for("index"))
+        return redirect(_safe_redirect_target(request.referrer, url_for("index")))
 
     @app.errorhandler(db.DBError)
     def handle_db_error(err):
         flash(str(err), "danger")          # database message, verbatim
-        return redirect(request.referrer or url_for("index"))
+        home = url_for("index")
+        if request.method == "GET" and request.path == home:
+            return render_template("index.html"), 500
+        return redirect(_safe_redirect_target(request.referrer, home))
 
     return app
 

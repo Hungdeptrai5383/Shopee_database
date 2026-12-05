@@ -10,8 +10,14 @@ SET NAMES utf8mb4;
 -- sp_SearchProducts (Hung-D)
 -- ---------------------------------------------------------------------
 
+-- Keyword + price range + in-stock filter.
 CALL sp_SearchProducts(
     'Phone', NULL, 1000000, 30000000, 1, 'price_asc', 1, 10
+);
+
+-- Recursive category filter: Category_ID = 1 traverses 3 levels (1 -> 4,5 -> 8,9).
+CALL sp_SearchProducts(
+    NULL, 1, NULL, NULL, 0, 'price_desc', 1, 10
 );
 
 -- ---------------------------------------------------------------------
@@ -88,6 +94,11 @@ BEGIN
     );
     SELECT Stock_Quantity INTO v_InitialDemoStock
       FROM PRODUCT WHERE Product_ID = v_DemoProductID;
+
+    -- Wrap disposable order/review demos in a transaction so ROLLBACK cleanly
+    -- removes finalized orders (which trg_hasitem_before_delete intentionally
+    -- protects from DELETE) and restores stock and buyer points automatically.
+    START TRANSACTION;
 
     -- Inventory: insert deducts stock; an invalid seller and insufficient stock
     -- are rejected without adding an order line.
@@ -198,16 +209,10 @@ BEGIN
     CALL sp_GetTopSellingShops('2026-01-01', '2026-12-31', 0, 1, 10);
     CALL sp_GetTopSellingShops('2026-01-01', '2026-12-31', 1000000, 1, 10);
 
-    -- Delete the temporary order history and then the now-unreferenced product.
-    DELETE FROM DELIVERY_TRACKING WHERE Order_ID IN (1091, 1092);
-    -- Cancellation already restored order 1091; offset the DELETE trigger's
-    -- unconditional stock restore so cleanup leaves inventory unchanged.
-    UPDATE PRODUCT p
-    JOIN HAS_ITEM hi ON hi.Product_ID = p.Product_ID
-       SET p.Stock_Quantity = p.Stock_Quantity - hi.Quantity
-     WHERE hi.Order_ID = 1091;
-    DELETE FROM HAS_ITEM WHERE Order_ID IN (1091, 1092);
-    DELETE FROM ORDERS WHERE Order_ID IN (1091, 1092);
+    -- Roll back temporary orders/tracking/reviews, verify stock is unchanged,
+    -- then delete the now-unreferenced disposable product via sp_DeleteProduct.
+    ROLLBACK;
+
     SELECT Stock_Quantity INTO v_Stock
       FROM PRODUCT WHERE Product_ID = v_DemoProductID;
     IF v_Stock <> v_InitialDemoStock THEN
@@ -237,6 +242,11 @@ BEGIN
     BEGIN
         GET DIAGNOSTICS CONDITION 1 v_Message = MESSAGE_TEXT;
     END;
+
+    SET v_Message = 'NO ERROR';
+    CALL sp_DeleteProduct(7, 1);
+    SELECT 'sp_DeleteProduct blocked by existing orders' AS Test_Case,
+           v_Message AS Result;
 
     SET v_Message = 'NO ERROR';
     CALL sp_SearchProducts(NULL, NULL, 5000000, 1000000, 0, 'newest', 1, 10);

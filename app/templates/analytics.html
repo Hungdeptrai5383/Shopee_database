@@ -10,25 +10,32 @@
   <div class="card-body">
     <h2 class="h5 card-title">Top performing shops</h2>
     <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+      {% if buyer_id_input %}
+      <input type="hidden" name="buyer_id" value="{{ buyer_id_input }}">
+      {% endif %}
+      {% if net_prod_id_input %}
+      <input type="hidden" name="net_prod_id" value="{{ net_prod_id_input }}">
+      <input type="hidden" name="net_year" value="{{ net_year_input }}">
+      {% endif %}
       <div class="col-sm-6 col-lg-2">
         <label class="form-label" for="from_date">From date</label>
-        <input class="form-control" id="from_date" name="from_date" type="date" value="{{ request.args.get('from_date', '2026-01-01') }}">
+        <input class="form-control" id="from_date" name="from_date" type="date" value="{{ from_date_input }}">
       </div>
       <div class="col-sm-6 col-lg-2">
         <label class="form-label" for="to_date">To date</label>
-        <input class="form-control" id="to_date" name="to_date" type="date" value="{{ request.args.get('to_date', '2026-12-31') }}">
+        <input class="form-control" id="to_date" name="to_date" type="date" value="{{ to_date_input }}">
       </div>
       <div class="col-sm-6 col-lg-2">
         <label class="form-label" for="min_revenue">Minimum revenue</label>
-        <input class="form-control" id="min_revenue" name="min_revenue" type="number" min="0" step="1" value="{{ request.args.get('min_revenue', '0') }}">
+        <input class="form-control" id="min_revenue" name="min_revenue" type="number" min="0" step="1" value="{{ min_revenue_input }}">
       </div>
       <div class="col-sm-6 col-lg-2">
         <label class="form-label" for="min_orders">Minimum orders</label>
-        <input class="form-control" id="min_orders" name="min_orders" type="number" min="0" step="1" value="{{ request.args.get('min_orders', '0') }}">
+        <input class="form-control" id="min_orders" name="min_orders" type="number" min="0" step="1" value="{{ min_orders_input }}">
       </div>
       <div class="col-sm-6 col-lg-2">
         <label class="form-label" for="top_n">Number of shops</label>
-        <input class="form-control" id="top_n" name="top_n" type="number" min="1" value="{{ request.args.get('top_n', '5') }}">
+        <input class="form-control" id="top_n" name="top_n" type="number" min="1" step="1" value="{{ top_n_input }}">
       </div>
       <div class="col-12">
         <button class="btn btn-danger" type="submit">Update top shops</button>
@@ -72,6 +79,15 @@
       <div class="card-body">
         <h2 class="h5 card-title">Buyer tier comparison</h2>
         <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+          <input type="hidden" name="from_date" value="{{ from_date_input }}">
+          <input type="hidden" name="to_date" value="{{ to_date_input }}">
+          <input type="hidden" name="min_revenue" value="{{ min_revenue_input }}">
+          <input type="hidden" name="min_orders" value="{{ min_orders_input }}">
+          <input type="hidden" name="top_n" value="{{ top_n_input }}">
+          {% if net_prod_id_input %}
+          <input type="hidden" name="net_prod_id" value="{{ net_prod_id_input }}">
+          <input type="hidden" name="net_year" value="{{ net_year_input }}">
+          {% endif %}
           <div class="col-sm-8">
             <label class="form-label" for="buyer_id">Buyer</label>
             <select class="form-select" id="buyer_id" name="buyer_id" required>
@@ -95,10 +111,10 @@
           <dt class="col-sm-5">Calculated tier</dt>
           <dd class="col-sm-7"><span class="tag">{{ buyer_tier_info.calculated_tier }}</span>{% if buyer_tier_info.stored_tier == buyer_tier_info.calculated_tier %} <span class="text-success small">✔ match</span>{% else %} <span class="text-danger small">✖ mismatch</span>{% endif %}</dd>
         </dl>
-        {% elif request.args.get('buyer_id') %}
-        <p class="text-muted mb-0">No buyer found for ID {{ request.args.get('buyer_id') }}.</p>
+        {% elif buyer_id_input %}
+        <p class="text-muted mb-0">No buyer found for ID {{ buyer_id_input }}.</p>
         {% else %}
-        <p class="text-muted mb-0">Enter a buyer ID to compare the stored and calculated tiers.</p>
+        <p class="text-muted mb-0">Select a buyer to compare the stored and calculated tiers.</p>
         {% endif %}
       </div>
     </section>
@@ -109,6 +125,14 @@
       <div class="card-body">
         <h2 class="h5 card-title">Product net revenue</h2>
         <form class="row g-3 mb-3" method="get" action="{{ url_for('analytics.dashboard') }}">
+          <input type="hidden" name="from_date" value="{{ from_date_input }}">
+          <input type="hidden" name="to_date" value="{{ to_date_input }}">
+          <input type="hidden" name="min_revenue" value="{{ min_revenue_input }}">
+          <input type="hidden" name="min_orders" value="{{ min_orders_input }}">
+          <input type="hidden" name="top_n" value="{{ top_n_input }}">
+          {% if buyer_id_input %}
+          <input type="hidden" name="buyer_id" value="{{ buyer_id_input }}">
+          {% endif %}
           <div class="col-sm-6">
             <label class="form-label" for="net_prod_id">Product</label>
             <select class="form-select" id="net_prod_id" name="net_prod_id" required>
@@ -120,7 +144,7 @@
           </div>
           <div class="col-sm-4">
             <label class="form-label" for="net_year">Year</label>
-            <input class="form-control" id="net_year" name="net_year" type="number" min="2000" max="2100" required value="{{ net_year }}">
+            <input class="form-control" id="net_year" name="net_year" type="number" min="2000" max="2100" step="1" required value="{{ net_year_input }}">
           </div>
           <div class="col-sm-2 d-flex align-items-end">
             <button class="btn btn-danger" type="submit">Calculate</button>
@@ -130,7 +154,7 @@
         {% if net_revenue is not none %}
         <div class="p-3 rounded" style="background:#fafafa"><div class="stat-label">Net revenue</div><div class="stat-value price">{{ "{:,.0f}".format(net_revenue) }} VND</div></div>
         {% else %}
-        <p class="text-muted mb-0">Enter a product ID and year to calculate net revenue.</p>
+        <p class="text-muted mb-0">Select a product and year to calculate net revenue.</p>
         {% endif %}
       </div>
     </section>

@@ -96,5 +96,6 @@ Calculated over all orders of the buyer where `Order_Status = 'Delivered Success
 ## 6. Product Deletion & Authorization Policy
 * **Authorization (`p_RequesterID`):** `sp_UpdateProduct` and `sp_DeleteProduct` verify that `p_RequesterID` is either the owning `PRODUCT.Seller_ID` or exists in `ADMINISTRATOR`. `Seller_ID` is immutable on update.
 * **Deletion Rule (`sp_DeleteProduct`):**
+  * **Purpose & Necessity:** Allows sellers and administrators to remove mistakenly created, draft, or discontinued listings that have never participated in any order or review, keeping the storefront catalog clean and accurate while preserving referential integrity and financial/review audit trails.
   * **Blocked** if any row exists in `HAS_ITEM` or `REVIEW` referencing `Product_ID` (preserves historical order receipts and verified reviews; error advises setting `Stock_Quantity = 0` instead).
   * **Allowed** otherwise: atomically deletes dependent rows in `CONTAINS`, `PRODUCT_IMAGE`, and `INSPECT`, then deletes the row in `PRODUCT`.

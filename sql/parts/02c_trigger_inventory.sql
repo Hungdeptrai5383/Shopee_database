@@ -2,13 +2,14 @@
 -- 02c_trigger_inventory.sql | Owner: Hung-D | Plan: M7 (2.2.1)
 -- Inventory and seller-ownership enforcement for HAS_ITEM and ORDERS.
 -- =====================================================================
--- DML EVENT                    | VIOLATION                         | BEHAVIOUR
--- BEFORE INSERT ON HAS_ITEM    | Wrong seller / final order / stock | Reject insert
--- AFTER INSERT ON HAS_ITEM     | Valid item                         | Deduct requested stock
--- BEFORE UPDATE ON HAS_ITEM    | Wrong seller / final order / stock | Reject update
--- AFTER UPDATE ON HAS_ITEM     | Valid quantity/product change       | Apply stock delta or transfer
--- AFTER DELETE ON HAS_ITEM     | Final order                         | Reject; otherwise restore stock
--- AFTER UPDATE ON ORDERS       | Enters Cancelled                    | Restore each item's stock once
+-- DML EVENT                    | VIOLATION                              | BEHAVIOUR
+-- BEFORE INSERT ON HAS_ITEM    | Non-Pending order / wrong seller/stock | Reject insert
+-- AFTER INSERT ON HAS_ITEM     | Valid item                             | Deduct requested stock
+-- BEFORE UPDATE ON HAS_ITEM    | Non-Pending order / wrong seller/stock | Reject update
+-- AFTER UPDATE ON HAS_ITEM     | Valid quantity/product change          | Apply stock delta or transfer
+-- BEFORE DELETE ON HAS_ITEM    | Non-Pending order (final/in-progress)  | Reject delete before 02b recomputes
+-- AFTER DELETE ON HAS_ITEM     | Valid delete on Pending order          | Restore stock
+-- AFTER UPDATE ON ORDERS       | Enters Cancelled                       | Restore each item's stock once
 
 DROP TRIGGER IF EXISTS trg_orderitem_bi_inventory;
 DROP TRIGGER IF EXISTS trg_orderitem_ai_deduct_stock;
@@ -21,6 +22,7 @@ DROP TRIGGER IF EXISTS trg_hasitem_before_insert;
 DROP TRIGGER IF EXISTS trg_hasitem_after_insert;
 DROP TRIGGER IF EXISTS trg_hasitem_before_update;
 DROP TRIGGER IF EXISTS trg_hasitem_after_update;
+DROP TRIGGER IF EXISTS trg_hasitem_before_delete;
 DROP TRIGGER IF EXISTS trg_hasitem_after_delete;
 DROP TRIGGER IF EXISTS trg_orders_after_update_stock;
 
@@ -43,6 +45,9 @@ BEGIN
     IF v_OrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Cannot add items to a cancelled or delivered order.';
+    ELSEIF v_OrderStatus IS NOT NULL AND v_OrderStatus <> 'Pending' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot add items to an order that is no longer Pending.';
     END IF;
 
     SELECT Seller_ID, Stock_Quantity
@@ -95,6 +100,10 @@ BEGIN
        OR v_NewOrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Cannot update items on a cancelled or delivered order.';
+    ELSEIF (v_OldOrderStatus IS NOT NULL AND v_OldOrderStatus <> 'Pending')
+        OR (v_NewOrderStatus IS NOT NULL AND v_NewOrderStatus <> 'Pending') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot update items on an order that is no longer Pending.';
     END IF;
 
     SELECT Seller_ID, Stock_Quantity
@@ -139,8 +148,8 @@ BEGIN
     END IF;
 END//
 
-CREATE TRIGGER trg_hasitem_after_delete
-AFTER DELETE ON HAS_ITEM
+CREATE TRIGGER trg_hasitem_before_delete
+BEFORE DELETE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
     DECLARE v_OrderStatus VARCHAR(25);
@@ -153,8 +162,16 @@ BEGIN
     IF v_OrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Cannot delete items from a cancelled or delivered order.';
+    ELSEIF v_OrderStatus IS NOT NULL AND v_OrderStatus <> 'Pending' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot delete items from an order that is no longer Pending.';
     END IF;
+END//
 
+CREATE TRIGGER trg_hasitem_after_delete
+AFTER DELETE ON HAS_ITEM
+FOR EACH ROW
+BEGIN
     UPDATE PRODUCT
        SET Stock_Quantity = Stock_Quantity + OLD.Quantity
      WHERE Product_ID = OLD.Product_ID;

@@ -1,9 +1,8 @@
 -- =====================================================================
 -- 03a_catalog_data.sql | Owner: Hieu | Plan: M5
--- USER, BUYER, SELLER, SHIPPER, ADMINISTRATOR, SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE, PROMOTION, CART, CART_ITEM, AUDIT, INSPECT
--- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
---        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
--- TODO: implement (this stub is comments only so the build runs clean).
+-- Catalog-side seed data: USER, BUYER, SELLER, SHIPPER, ADMINISTRATOR,
+-- SELLER_PHONE, CATEGORY, PRODUCT, PRODUCT_IMAGE, PROMOTION, CART,
+-- CONTAINS, AUDIT_LOG, INSPECT.
 -- =====================================================================
 -- DATA MAP (Which rows serve which demo / teammate requirement)
 -- =====================================================================
@@ -73,7 +72,7 @@ INSERT INTO USER (
   (6,  'vankien.hoang@gmail.com',   '$2b$12$KIX06VanKienHoangShopeeVNHashValue0000000000000000006',  'Văn Kiên',   'Hoàng',  '302 Cộng Hòa',         'Phường 13',   'Tân Bình',    'TP. Hồ Chí Minh', '1997-12-30', '2024-03-01 10:10:00', 'Banned'),
 
   -- Multi-role: Buyer + Seller (7..8)
-  (7,  'minhhung.phan@shopeevn.vn', '$2b$12$KIX07MinhHungPhanShopeeVNHashValue0000000000000000007',  'Minh Hùng',  'Phan',   '268 Lý Thường Kiệt',   'Phường 14',   'Quận 10',     'TP. Hồ Chí Minh', '1994-05-14', '2023-01-15 08:00:00', 'Active'),
+  (7,  'minhhung.phan@shopeevn.vn', '$2b$12$KIX07MinhHungPhanShopeeVNHashValue0000000000000000007',  'Minh Hưng',  'Phan',   '268 Lý Thường Kiệt',   'Phường 14',   'Quận 10',     'TP. Hồ Chí Minh', '1994-05-14', '2023-01-15 08:00:00', 'Active'),
   (8,  'nguyenhung.dao@shopeevn.vn','$2b$12$KIX08NguyenHungDaoShopeeVNHashValue000000000000000008',  'Nguyên Hưng','Đào',    '72 Nguyễn Thị Minh Khai','Đa Kao',    'Quận 1',      'TP. Hồ Chí Minh', '1996-09-25', '2023-02-10 09:30:00', 'Active'),
 
   -- Dedicated Sellers (9..12)

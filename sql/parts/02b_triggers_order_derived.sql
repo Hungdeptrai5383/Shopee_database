@@ -257,10 +257,10 @@ BEGIN
   UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;
 END$$
 
--- Voucher must be valid on the order date, and only on a Pending order
-DROP TRIGGER IF EXISTS trg_voucher_bi$$
-CREATE TRIGGER trg_voucher_bi BEFORE INSERT ON USE_VOUCHER
-FOR EACH ROW
+-- Voucher must be valid on the order date, and only on a Pending order.
+-- Shared helper so INSERT and UPDATE triggers do not duplicate logic.
+DROP PROCEDURE IF EXISTS sp_CheckVoucherUsage$$
+CREATE PROCEDURE sp_CheckVoucherUsage(IN p_OrderID INT, IN p_PromotionID INT)
 BEGIN
   DECLARE v_status VARCHAR(25);
   DECLARE v_odate  DATE;
@@ -269,18 +269,59 @@ BEGIN
   DECLARE v_msg    VARCHAR(128);
 
   SELECT Order_Status, DATE(Order_Date) INTO v_status, v_odate
-  FROM ORDERS WHERE Order_ID = NEW.Order_ID;
+  FROM ORDERS WHERE Order_ID = p_OrderID;
   SELECT Start_Date, End_Date INTO v_start, v_end
-  FROM PROMOTION WHERE Promotion_ID = NEW.Promotion_ID;
+  FROM PROMOTION WHERE Promotion_ID = p_PromotionID;
 
   IF v_status IS NOT NULL AND v_status <> 'Pending' THEN
     SET v_msg = LEFT(CONCAT('A voucher can only be applied to a Pending order (order ',
-                       NEW.Order_ID, ' is ''', v_status, ''')'), 128);
+                       p_OrderID, ' is ''', v_status, ''')'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
   IF v_odate IS NOT NULL AND v_start IS NOT NULL AND (v_odate < v_start OR v_odate > v_end) THEN
-    SET v_msg = LEFT(CONCAT('Promotion ', NEW.Promotion_ID, ' is valid ', v_start, ' to ', v_end,
-                       ' and cannot be used on order ', NEW.Order_ID, ' dated ', v_odate), 128);
+    SET v_msg = LEFT(CONCAT('Promotion ', p_PromotionID, ' is valid ', v_start, ' to ', v_end,
+                       ' and cannot be used on order ', p_OrderID, ' dated ', v_odate), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_bi$$
+CREATE TRIGGER trg_voucher_bi BEFORE INSERT ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  CALL sp_CheckVoucherUsage(NEW.Order_ID, NEW.Promotion_ID);
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_bu$$
+CREATE TRIGGER trg_voucher_bu BEFORE UPDATE ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  DECLARE v_old_status VARCHAR(25);
+  DECLARE v_msg        VARCHAR(128);
+
+  IF OLD.Order_ID <> NEW.Order_ID THEN
+    SELECT Order_Status INTO v_old_status FROM ORDERS WHERE Order_ID = OLD.Order_ID;
+    IF v_old_status IS NOT NULL AND v_old_status <> 'Pending' THEN
+      SET v_msg = LEFT(CONCAT('A voucher can only be modified on a Pending order (order ',
+                         OLD.Order_ID, ' is ''', v_old_status, ''')'), 128);
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+  END IF;
+
+  CALL sp_CheckVoucherUsage(NEW.Order_ID, NEW.Promotion_ID);
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_bd$$
+CREATE TRIGGER trg_voucher_bd BEFORE DELETE ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  DECLARE v_status VARCHAR(25);
+  DECLARE v_msg    VARCHAR(128);
+
+  SELECT Order_Status INTO v_status FROM ORDERS WHERE Order_ID = OLD.Order_ID;
+  IF v_status IS NOT NULL AND v_status <> 'Pending' THEN
+    SET v_msg = LEFT(CONCAT('A voucher can only be removed from a Pending order (order ',
+                       OLD.Order_ID, ' is ''', v_status, ''')'), 128);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$
@@ -290,6 +331,16 @@ CREATE TRIGGER trg_voucher_ai_total AFTER INSERT ON USE_VOUCHER
 FOR EACH ROW
 BEGIN
   UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
+END$$
+
+DROP TRIGGER IF EXISTS trg_voucher_au_total$$
+CREATE TRIGGER trg_voucher_au_total AFTER UPDATE ON USE_VOUCHER
+FOR EACH ROW
+BEGIN
+  UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = NEW.Order_ID;
+  IF OLD.Order_ID <> NEW.Order_ID THEN
+    UPDATE ORDERS SET Total_Amount = Total_Amount WHERE Order_ID = OLD.Order_ID;
+  END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_voucher_ad_total$$

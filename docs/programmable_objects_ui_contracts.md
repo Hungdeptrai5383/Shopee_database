@@ -98,6 +98,7 @@ The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and d
   * `trg_hasitem_after_insert` (`AFTER INSERT ON HAS_ITEM`)
   * `trg_hasitem_before_update` (`BEFORE UPDATE ON HAS_ITEM`)
   * `trg_hasitem_after_update` (`AFTER UPDATE ON HAS_ITEM`)
+  * `trg_hasitem_before_delete` (`BEFORE DELETE ON HAS_ITEM`)
   * `trg_hasitem_after_delete` (`AFTER DELETE ON HAS_ITEM`)
   * `trg_orders_after_update_stock` (`AFTER UPDATE ON ORDERS`)
 * **Rules Enforced:**
@@ -105,14 +106,14 @@ The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and d
   * Verify requested quantity (or positive delta) $\le$ `PRODUCT.Stock_Quantity` (`SIGNAL '45000'` if insufficient).
   * Deduct stock on insert/increase; restore stock on delete/decrease or when `ORDERS.Order_Status` changes to `'Cancelled'`.
   * Validate both old and new orders/products when an item changes `Order_ID` or `Product_ID`; transfer stock between products when needed.
-  * Reject item inserts, updates, and deletes on orders that are `'Cancelled'` or `'Delivered Successfully'`.
+  * Reject item inserts, updates, and deletes on finalized (`'Cancelled'`, `'Delivered Successfully'`) or in-progress (`'Processing'`, `'In Transit'`) orders — items may only be modified while `'Pending'`.
 
 ### 2.2 Trigger 2.2.2 — Derived Attributes Chain & Order/Tracking Validation (Owner: Hùng P)
 * **Trigger & Helper Names (`02b_triggers_order_derived.sql`):**
-  * Helpers: `fn_OrderSubtotal`, `fn_OrderVoucherDiscount`, `sp_RecalcBuyerPoints`, `sp_CheckTrackingTimestamp`
+  * Helpers: `fn_OrderSubtotal`, `fn_OrderVoucherDiscount`, `sp_RecalcBuyerPoints`, `sp_CheckVoucherUsage`, `sp_CheckTrackingTimestamp`
   * Cart participation: `trg_buyer_ai_create_cart` (`AFTER INSERT ON BUYER`)
-  * Order validation & derivation: `trg_orders_bi_validate`, `trg_orders_bu_validate`, `trg_orders_bu_derive`, `trg_orders_ai_points`, `trg_orders_au_points`
-  * Order item / voucher triggers: `trg_hasitem_ai_total`, `trg_hasitem_au_total`, `trg_hasitem_ad_total`, `trg_voucher_bi`, `trg_voucher_ai_total`, `trg_voucher_ad_total`
+  * Order validation & derivation: `trg_orders_bi_validate`, `trg_orders_bu_validate`, `trg_orders_bu_derive`, `trg_orders_ai_points`, `trg_orders_au_points`, `trg_orders_ad_points`
+  * Order item / voucher triggers: `trg_hasitem_ai_total`, `trg_hasitem_au_total`, `trg_hasitem_ad_total`, `trg_voucher_bi`, `trg_voucher_bu`, `trg_voucher_bd`, `trg_voucher_ai_total`, `trg_voucher_au_total`, `trg_voucher_ad_total`
   * Delivery timestamp validation: `trg_tracking_bi_validate`, `trg_tracking_bu_validate`
 * **Rules Enforced:**
   * Recomputes `ORDERS.Total_Amount`, then `ORDERS.Points_Earned`, then `BUYER.Reward_Points`, and enforces A1 constraints 2, 5, 7, 8 and 1:1 `BUYER`–`CART`.

@@ -1,53 +1,14 @@
 -- =====================================================================
 -- 03b_order_data.sql | Owner: Huy | Plan: M14
 -- Order, line-item, voucher, delivery and verified-review demo fixtures.
+-- Prerequisite: clean database seeded through 01_create_tables.sql,
+-- 02_programmability.sql, and 03a_catalog_data.sql (use scripts/run_all.sh
+-- or scripts/run_all.ps1 to rebuild from scratch; finalized orders are
+-- intentionally immutable and protected from DELETE by triggers).
 -- =====================================================================
 
 USE shopee_vn;
 SET NAMES utf8mb4;
-
-DELIMITER $$
-
-DROP PROCEDURE IF EXISTS sp_ClearHuyOrderData$$
-CREATE PROCEDURE sp_ClearHuyOrderData()
-BEGIN
-    DELETE FROM REVIEW
-     WHERE (Buyer_ID, Product_ID, Review_ID) IN (
-        (1, 8, 1001), (1, 9, 1002), (2, 1, 1003),
-        (3, 5, 1004), (4, 7, 1005), (4, 12, 1006)
-     );
-
-    DELETE FROM DELIVERY_TRACKING
-     WHERE Order_ID BETWEEN 1001 AND 1020;
-
-    DELETE FROM USE_VOUCHER
-     WHERE Order_ID BETWEEN 1001 AND 1020;
-
-    -- A cancelled order has already restored its stock. Offset that restore
-    -- before deleting its line so the inventory delete trigger is idempotent.
-    UPDATE PRODUCT p
-    JOIN HAS_ITEM hi ON hi.Product_ID = p.Product_ID
-    JOIN ORDERS o ON o.Order_ID = hi.Order_ID
-       SET p.Stock_Quantity = p.Stock_Quantity - hi.Quantity
-     WHERE o.Order_Status = 'Cancelled'
-       AND o.Order_ID BETWEEN 1001 AND 1020;
-
-    DELETE FROM HAS_ITEM
-     WHERE Order_ID BETWEEN 1001 AND 1020;
-
-    DELETE FROM ORDERS
-     WHERE Order_ID BETWEEN 1001 AND 1020;
-
-    CALL sp_RecalcBuyerPoints(1);
-    CALL sp_RecalcBuyerPoints(2);
-    CALL sp_RecalcBuyerPoints(3);
-    CALL sp_RecalcBuyerPoints(4);
-END$$
-
-CALL sp_ClearHuyOrderData()$$
-DROP PROCEDURE IF EXISTS sp_ClearHuyOrderData$$
-
-DELIMITER ;
 
 INSERT INTO ORDERS (
     Order_ID, Order_Date, Order_Status, Delivery_Address,
