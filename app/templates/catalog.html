@@ -113,10 +113,11 @@
   <div class="p-3 d-flex justify-content-center">
     <ul class="pagination mb-0">
       <li class="page-item {{ 'disabled' if page <= 1 }}">
-        <a class="page-link" href="{{ url_for('catalog.list_products', page=page-1, **qs) }}">&lsaquo; Previous</a>
+        <a class="page-link" href="{{ url_for('catalog.list_products', page=(page-1 if page > 1 else 1), **qs) }}">&lsaquo; Previous</a>
       </li>
       <li class="page-item active"><span class="page-link" style="background:var(--brand);border-color:var(--brand);color:#fff">{{ page }}</span></li>
-      <li class="page-item {{ 'disabled' if products|length < 10 }}">
+      {% set is_last = (page * 10 >= products[0].Total_Count) if products[0].Total_Count is defined else (products|length < 10) %}
+      <li class="page-item {{ 'disabled' if is_last }}">
         <a class="page-link" href="{{ url_for('catalog.list_products', page=page+1, **qs) }}">Next &rsaquo;</a>
       </li>
     </ul>

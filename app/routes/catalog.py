@@ -85,9 +85,9 @@ def delete_product():
             "from the top navbar dropdown first."
         )
 
-    # Gọi Stored Procedure sp_DeleteProduct thông qua db.execute()
-    db.execute(
-        "CALL sp_DeleteProduct(%s, %s)",
+    # Gọi Stored Procedure sp_DeleteProduct (the only way the app deletes data)
+    db.call_proc(
+        "sp_DeleteProduct",
         [requester_id, product_id]
     )
 
