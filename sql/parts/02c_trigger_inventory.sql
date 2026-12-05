@@ -1,128 +1,175 @@
 -- =====================================================================
 -- 02c_trigger_inventory.sql | Owner: Hung-D | Plan: M7 (2.2.1)
--- Inventory trigger on HAS_ITEM I/U/D and ORDERS status; include the table 'DML event, violation, behaviour'
--- Rules: end the file with "DELIMITER ;" if you used DELIMITER $$.
---        Errors: SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...';
--- TODO: implement (this stub is comments only so the build runs clean).
+-- Inventory and seller-ownership enforcement for HAS_ITEM and ORDERS.
 -- =====================================================================
+-- DML EVENT                    | VIOLATION                         | BEHAVIOUR
+-- BEFORE INSERT ON HAS_ITEM    | Wrong seller / final order / stock | Reject insert
+-- AFTER INSERT ON HAS_ITEM     | Valid item                         | Deduct requested stock
+-- BEFORE UPDATE ON HAS_ITEM    | Wrong seller / final order / stock | Reject update
+-- AFTER UPDATE ON HAS_ITEM     | Valid quantity/product change       | Apply stock delta or transfer
+-- AFTER DELETE ON HAS_ITEM     | Final order                         | Reject; otherwise restore stock
+-- AFTER UPDATE ON ORDERS       | Enters Cancelled                    | Restore each item's stock once
 
+DROP TRIGGER IF EXISTS trg_orderitem_bi_inventory;
+DROP TRIGGER IF EXISTS trg_orderitem_ai_deduct_stock;
+DROP TRIGGER IF EXISTS trg_orderitem_bu_inventory;
+DROP TRIGGER IF EXISTS trg_orderitem_au_adjust_stock;
+DROP TRIGGER IF EXISTS trg_orderitem_ad_restore_stock;
+DROP TRIGGER IF EXISTS trg_orders_au_restore_cancelled_stock;
+
+DROP TRIGGER IF EXISTS trg_hasitem_before_insert;
+DROP TRIGGER IF EXISTS trg_hasitem_after_insert;
+DROP TRIGGER IF EXISTS trg_hasitem_before_update;
+DROP TRIGGER IF EXISTS trg_hasitem_after_update;
+DROP TRIGGER IF EXISTS trg_hasitem_after_delete;
+DROP TRIGGER IF EXISTS trg_orders_after_update_stock;
 
 DELIMITER //
 
--- 1. BEFORE INSERT ON HAS_ITEM:
--- Validate Seller Ownership & Stock Availability
-CREATE TRIGGER trg_orderitem_bi_inventory
+CREATE TRIGGER trg_hasitem_before_insert
 BEFORE INSERT ON HAS_ITEM
 FOR EACH ROW
 BEGIN
     DECLARE v_OrderSellerID INT;
+    DECLARE v_OrderStatus VARCHAR(25);
     DECLARE v_ProductSellerID INT;
     DECLARE v_CurrentStock INT;
 
-    SELECT Seller_ID
-    INTO v_OrderSellerID
-    FROM ORDERS
-    WHERE Order_ID = NEW.Order_ID;
+    SELECT Seller_ID, Order_Status
+      INTO v_OrderSellerID, v_OrderStatus
+      FROM ORDERS
+     WHERE Order_ID = NEW.Order_ID;
+
+    IF v_OrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot add items to a cancelled or delivered order.';
+    END IF;
 
     SELECT Seller_ID, Stock_Quantity
-    INTO v_ProductSellerID, v_CurrentStock
-    FROM PRODUCT
-    WHERE Product_ID = NEW.Product_ID;
+      INTO v_ProductSellerID, v_CurrentStock
+      FROM PRODUCT
+     WHERE Product_ID = NEW.Product_ID;
 
     IF v_OrderSellerID <> v_ProductSellerID THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Order item product does not belong to the order seller.';
+            SET MESSAGE_TEXT = 'Order item product does not belong to the order seller.';
     END IF;
 
     IF NEW.Quantity > v_CurrentStock THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Requested quantity exceeds available stock quantity.';
+            SET MESSAGE_TEXT = 'Requested quantity exceeds available stock quantity.';
     END IF;
 END//
 
-
--- 2. AFTER INSERT ON HAS_ITEM:
--- Deduct Available Stock
-CREATE TRIGGER trg_orderitem_ai_deduct_stock
+CREATE TRIGGER trg_hasitem_after_insert
 AFTER INSERT ON HAS_ITEM
 FOR EACH ROW
 BEGIN
     UPDATE PRODUCT
-    SET Stock_Quantity = Stock_Quantity - NEW.Quantity
-    WHERE Product_ID = NEW.Product_ID;
+       SET Stock_Quantity = Stock_Quantity - NEW.Quantity
+     WHERE Product_ID = NEW.Product_ID;
 END//
 
-
--- 3. BEFORE UPDATE ON HAS_ITEM:
--- Validate Quantity Increase
-CREATE TRIGGER trg_orderitem_bu_inventory
+CREATE TRIGGER trg_hasitem_before_update
 BEFORE UPDATE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
+    DECLARE v_OldOrderStatus VARCHAR(25);
+    DECLARE v_NewOrderStatus VARCHAR(25);
+    DECLARE v_NewOrderSellerID INT;
+    DECLARE v_ProductSellerID INT;
     DECLARE v_CurrentStock INT;
-    DECLARE v_Delta INT;
+    DECLARE v_RequiredStock INT;
 
-    SET v_Delta = NEW.Quantity - OLD.Quantity;
+    SELECT Order_Status
+      INTO v_OldOrderStatus
+      FROM ORDERS
+     WHERE Order_ID = OLD.Order_ID;
 
-    IF v_Delta > 0 THEN
-        SELECT Stock_Quantity
-        INTO v_CurrentStock
-        FROM PRODUCT
-        WHERE Product_ID = NEW.Product_ID;
+    SELECT Seller_ID, Order_Status
+      INTO v_NewOrderSellerID, v_NewOrderStatus
+      FROM ORDERS
+     WHERE Order_ID = NEW.Order_ID;
 
-        IF v_Delta > v_CurrentStock THEN
-            SIGNAL SQLSTATE '45000'
+    IF v_OldOrderStatus IN ('Cancelled', 'Delivered Successfully')
+       OR v_NewOrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot update items on a cancelled or delivered order.';
+    END IF;
+
+    SELECT Seller_ID, Stock_Quantity
+      INTO v_ProductSellerID, v_CurrentStock
+      FROM PRODUCT
+     WHERE Product_ID = NEW.Product_ID;
+
+    IF v_NewOrderSellerID <> v_ProductSellerID THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Order item product does not belong to the order seller.';
+    END IF;
+
+    SET v_RequiredStock = NEW.Quantity;
+    IF NEW.Product_ID = OLD.Product_ID THEN
+        SET v_RequiredStock = NEW.Quantity - OLD.Quantity;
+    END IF;
+
+    IF v_RequiredStock > v_CurrentStock THEN
+        SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Insufficient stock quantity for quantity increase.';
-        END IF;
     END IF;
 END//
 
-
--- 4. AFTER UPDATE ON HAS_ITEM:
--- Adjust Stock Delta
-CREATE TRIGGER trg_orderitem_au_adjust_stock
+CREATE TRIGGER trg_hasitem_after_update
 AFTER UPDATE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
-    DECLARE v_Delta INT;
-
-    SET v_Delta = NEW.Quantity - OLD.Quantity;
-
-    IF v_Delta <> 0 THEN
+    IF NEW.Product_ID = OLD.Product_ID THEN
+        IF NEW.Quantity <> OLD.Quantity THEN
+            UPDATE PRODUCT
+               SET Stock_Quantity = Stock_Quantity - (NEW.Quantity - OLD.Quantity)
+             WHERE Product_ID = NEW.Product_ID;
+        END IF;
+    ELSE
         UPDATE PRODUCT
-        SET Stock_Quantity = Stock_Quantity - v_Delta
-        WHERE Product_ID = NEW.Product_ID;
+           SET Stock_Quantity = Stock_Quantity + OLD.Quantity
+         WHERE Product_ID = OLD.Product_ID;
+
+        UPDATE PRODUCT
+           SET Stock_Quantity = Stock_Quantity - NEW.Quantity
+         WHERE Product_ID = NEW.Product_ID;
     END IF;
 END//
 
-
--- 5. AFTER DELETE ON HAS_ITEM:
--- Restore Stock
-CREATE TRIGGER trg_orderitem_ad_restore_stock
+CREATE TRIGGER trg_hasitem_after_delete
 AFTER DELETE ON HAS_ITEM
 FOR EACH ROW
 BEGIN
+    DECLARE v_OrderStatus VARCHAR(25);
+
+    SELECT Order_Status
+      INTO v_OrderStatus
+      FROM ORDERS
+     WHERE Order_ID = OLD.Order_ID;
+
+    IF v_OrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot delete items from a cancelled or delivered order.';
+    END IF;
+
     UPDATE PRODUCT
-    SET Stock_Quantity = Stock_Quantity + OLD.Quantity
-    WHERE Product_ID = OLD.Product_ID;
+       SET Stock_Quantity = Stock_Quantity + OLD.Quantity
+     WHERE Product_ID = OLD.Product_ID;
 END//
 
-
--- 6. AFTER UPDATE ON ORDERS:
--- Restore Stock when Order is Cancelled
-CREATE TRIGGER trg_orders_au_restore_cancelled_stock
+CREATE TRIGGER trg_orders_after_update_stock
 AFTER UPDATE ON ORDERS
 FOR EACH ROW
 BEGIN
     IF NEW.Order_Status = 'Cancelled'
        AND OLD.Order_Status <> 'Cancelled' THEN
-
         UPDATE PRODUCT p
-        JOIN HAS_ITEM oi
-            ON p.Product_ID = oi.Product_ID
-        SET p.Stock_Quantity = p.Stock_Quantity + oi.Quantity
-        WHERE oi.Order_ID = NEW.Order_ID;
-
+        JOIN HAS_ITEM hi ON hi.Product_ID = p.Product_ID
+           SET p.Stock_Quantity = p.Stock_Quantity + hi.Quantity
+         WHERE hi.Order_ID = NEW.Order_ID;
     END IF;
 END//
 

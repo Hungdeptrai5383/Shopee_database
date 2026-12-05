@@ -24,6 +24,16 @@ BEGIN
     DECLARE v_Offset INT;
 
     -- 1. Input Validation
+    IF p_MinPrice IS NOT NULL AND p_MinPrice < 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Minimum price cannot be negative.';
+    END IF;
+
+    IF p_MaxPrice IS NOT NULL AND p_MaxPrice < 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Maximum price cannot be negative.';
+    END IF;
+
     IF p_MinPrice IS NOT NULL
        AND p_MaxPrice IS NOT NULL
        AND p_MinPrice > p_MaxPrice THEN
@@ -48,16 +58,17 @@ BEGIN
 
     -- 2. Query Execution with Recursive Subcategory CTE
     WITH RECURSIVE CategoryTree AS (
-        SELECT Category_ID
+        SELECT Category_ID, 0 AS Depth
         FROM CATEGORY
         WHERE Category_ID = p_CategoryID
 
         UNION ALL
 
-        SELECT c.Category_ID
+        SELECT c.Category_ID, ct.Depth + 1
         FROM CATEGORY c
         JOIN CategoryTree ct
             ON c.Parent_Category_ID = ct.Category_ID
+        WHERE ct.Depth < 10
     )
 
     SELECT
@@ -151,7 +162,9 @@ BEGIN
             WHEN p_SortBy IS NULL
                  OR p_SortBy = 'newest'
             THEN p.Product_ID
-        END DESC
+        END DESC,
+
+        p.Product_ID ASC
 
     LIMIT p_PageSize OFFSET v_Offset;
 

@@ -26,7 +26,7 @@ CREATE TEMPORARY TABLE _hieu_test_results (
   Test_Case VARCHAR(120) NOT NULL,
   Result    VARCHAR(10)  NOT NULL,
   Detail    VARCHAR(255) NULL
-);
+) ENGINE=MEMORY;
 
 DROP PROCEDURE IF EXISTS sp_RunHieuTestSuite;
 
@@ -45,6 +45,7 @@ BEGIN
   DECLARE v_o1           INT DEFAULT NULL;
   DECLARE v_o2           INT DEFAULT NULL;
   DECLARE v_o3           INT DEFAULT NULL;
+  DECLARE v_o4           INT DEFAULT NULL;
   DECLARE v_rev1         INT DEFAULT NULL;
   DECLARE v_rev2         INT DEFAULT NULL;
   DECLARE v_cart1        INT DEFAULT NULL;
@@ -331,6 +332,8 @@ BEGIN
   --   * Order v_o3: Buyer 3 -> v_p1 -> Delivered Successfully
   --   * Also deliver v_p2 to Buyer 3 in a separate order so Buyer 3 is verified for both v_p1 & v_p2.
 
+  START TRANSACTION;
+
   INSERT INTO ORDERS (Order_Date, Order_Status, Delivery_Address, Payment_Method, Points_Redeemed, Buyer_ID, Seller_ID)
   VALUES ('2026-06-01 10:00:00', 'Pending', 'Test Addr 1', 'COD', 0, 1, 7);
   SET v_o1 = LAST_INSERT_ID();
@@ -356,6 +359,16 @@ BEGIN
   INSERT INTO DELIVERY_TRACKING (Order_ID, Delivery_Status, Status_Timestamp, Delivery_Notes, Shipper_ID)
   VALUES (v_o3, 'Delivered', '2026-06-06 16:00:00', 'Delivered OK', 14);
   UPDATE ORDERS SET Order_Status = 'Delivered Successfully' WHERE Order_ID = v_o3;
+
+  INSERT INTO ORDERS (Order_Date, Order_Status, Delivery_Address, Payment_Method, Points_Redeemed, Buyer_ID, Seller_ID)
+  VALUES ('2026-06-07 10:00:00', 'Pending', 'Test Addr 3', 'E-Wallet', 0, 3, 8);
+  SET v_o4 = LAST_INSERT_ID();
+  INSERT INTO HAS_ITEM (Order_ID, Product_ID, Quantity, Unit_Price) VALUES (v_o4, v_p2, 1, 850000);
+  UPDATE ORDERS SET Order_Status = 'Processing' WHERE Order_ID = v_o4;
+  UPDATE ORDERS SET Order_Status = 'In Transit' WHERE Order_ID = v_o4;
+  INSERT INTO DELIVERY_TRACKING (Order_ID, Delivery_Status, Status_Timestamp, Delivery_Notes, Shipper_ID)
+  VALUES (v_o4, 'Delivered', '2026-06-08 16:00:00', 'Delivered OK', 14);
+  UPDATE ORDERS SET Order_Status = 'Delivered Successfully' WHERE Order_ID = v_o4;
 
   -- M4-21 (bonus cross-check): Delete blocked because v_p1 is referenced in HAS_ITEM
   SET v_err_msg = 'NO ERROR';
@@ -438,16 +451,8 @@ BEGIN
           IF(v_err_msg = 'NO ERROR' AND v_rating = 0.00, 'PASS', 'FAIL'),
           CONCAT('Avg_Rating=', v_rating));
 
-  -- ===================================================================
-  -- CLEANUP: Remove all temporary test rows so DB stays clean
-  -- ===================================================================
-  DELETE FROM REVIEW            WHERE Review_ID IN (v_rev1, v_rev2);
-  DELETE FROM DELIVERY_TRACKING WHERE Order_ID  IN (v_o1, v_o2, v_o3);
-  DELETE FROM HAS_ITEM          WHERE Order_ID  IN (v_o1, v_o2, v_o3);
-  DELETE FROM ORDERS            WHERE Order_ID  IN (v_o1, v_o2, v_o3);
-  CALL sp_RecalcBuyerPoints(1);
-  CALL sp_RecalcBuyerPoints(2);
-  CALL sp_RecalcBuyerPoints(3);
+  ROLLBACK;
+
   CALL sp_DeleteProduct(18, v_p1);
   CALL sp_DeleteProduct(18, v_p2);
 

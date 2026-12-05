@@ -17,7 +17,12 @@
     </div>
     <div class="col-lg-2 col-md-4">
       <label class="form-label" for="category_id">Category ID</label>
-      <input class="form-control" id="category_id" name="category_id" type="number" min="1" value="{{ category_id or '' }}" placeholder="Any">
+      <select class="form-select" id="category_id" name="category_id">
+        <option value="">All categories</option>
+        {% for category in categories %}
+        <option value="{{ category.Category_ID }}" {{ 'selected' if category.Category_ID == category_id }}>{{ '— ' * category.Depth }}{{ category.Category_Name }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="col-lg-3 col-md-4">
       <label class="form-label" for="min_price">Min price (₫)</label>
@@ -113,11 +118,19 @@
   <div class="p-3 d-flex justify-content-center">
     <ul class="pagination mb-0">
       <li class="page-item {{ 'disabled' if page <= 1 }}">
+        {% if page > 1 %}
         <a class="page-link" href="{{ url_for('catalog.list_products', page=page-1, **qs) }}">&lsaquo; Previous</a>
+        {% else %}
+        <span class="page-link">&lsaquo; Previous</span>
+        {% endif %}
       </li>
       <li class="page-item active"><span class="page-link" style="background:var(--brand);border-color:var(--brand);color:#fff">{{ page }}</span></li>
-      <li class="page-item {{ 'disabled' if products|length < 10 }}">
+      <li class="page-item {{ 'disabled' if page * page_size >= products[0].Total_Count }}">
+        {% if page * page_size < products[0].Total_Count %}
         <a class="page-link" href="{{ url_for('catalog.list_products', page=page+1, **qs) }}">Next &rsaquo;</a>
+        {% else %}
+        <span class="page-link">Next &rsaquo;</span>
+        {% endif %}
       </li>
     </ul>
   </div>

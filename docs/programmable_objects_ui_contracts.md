@@ -104,6 +104,8 @@ The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and d
   * Verify `PRODUCT.Seller_ID = ORDERS.Seller_ID` (`SIGNAL '45000'` if mismatched).
   * Verify requested quantity (or positive delta) $\le$ `PRODUCT.Stock_Quantity` (`SIGNAL '45000'` if insufficient).
   * Deduct stock on insert/increase; restore stock on delete/decrease or when `ORDERS.Order_Status` changes to `'Cancelled'`.
+  * Validate both old and new orders/products when an item changes `Order_ID` or `Product_ID`; transfer stock between products when needed.
+  * Reject item inserts, updates, and deletes on orders that are `'Cancelled'` or `'Delivered Successfully'`.
 
 ### 2.2 Trigger 2.2.2 — Derived Attributes Chain & Order/Tracking Validation (Owner: Hùng P)
 * **Trigger & Helper Names (`02b_triggers_order_derived.sql`):**
@@ -143,8 +145,10 @@ The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and d
   );
   ```
 * **Validation:**
+  * If `p_MinPrice < 0`, raise `'Minimum price cannot be negative.'`; if `p_MaxPrice < 0`, raise `'Maximum price cannot be negative.'`.
   * If `p_MinPrice IS NOT NULL AND p_MaxPrice IS NOT NULL AND p_MinPrice > p_MaxPrice`, `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Minimum price cannot exceed maximum price.'`.
   * If `p_Page < 1` or `p_PageSize < 1`, raise `'Page and PageSize must be at least 1.'`.
+  * The recursive category CTE stops recursing at `Depth = 10`; sort results by the selected field and `Product_ID` for deterministic pagination.
 * **Returned Columns:**
   `Product_ID`, `Product_Name`, `Unit_Price`, `Stock_Quantity`, `Avg_Rating`, `Description`, `Category_ID`, `Category_Name`, `Seller_ID`, `Shop_Name`, `Seller_Status`, `Primary_Image_URL`, `Total_Count` (window `COUNT(*) OVER()` for UI pagination).
 
@@ -201,5 +205,5 @@ The Flask application helper (`app/db.py`) catches `mysql.connector.Error` and d
 |---|---|---|---|
 | **Shared Layout** | All | `USER` $\bowtie$ (`SELLER` / `ADMINISTRATOR`) | Top navbar **Acting User (`RequesterID`)** selector (`POST /set-user`) stored in `session['acting_user_id']`, passed to all 2.1 procedures. |
 | **3.1 Product Form** | `/products/new`, `/products/<id>/edit`, `POST /products/<id>/delete` | `sp_InsertProduct`, `sp_UpdateProduct`, `sp_DeleteProduct` | Fields: `Product_Name`, `Unit_Price`, `Stock_Quantity` (+ "Set to 0" shortcut on edit), `Description`, `Seller_ID` (locked on edit), `Category_ID`, `Image_URL` (on create). Client validation + verbatim DB `SIGNAL` error banner. |
-| **3.2 Catalog List** | `/catalog/` | `sp_SearchProducts`, `sp_DeleteProduct` | Search input, hierarchical Category dropdown, Min/Max price inputs, In-Stock checkbox, Sort dropdown, Pagination controls. Row actions: **Edit** (opens 3.1), **Delete** (confirmation modal + verbatim blocked-delete message). |
-| **3.3 Analytics** | `/analytics/` | `sp_GetTopSellingShops`, `fn_CalculateBuyerTier`, `fn_CalculateProductNetRevenue` | 3 panels: (1) Top Shops table with date/threshold/Top-N inputs; (2) Buyer Tier comparison table (`BUYER.Membership_Tier` stored vs `SELECT fn_CalculateBuyerTier(User_ID)` computed); (3) Product + Year Net Revenue calculator (`SELECT fn_CalculateProductNetRevenue(...)`). |
+| **3.2 Catalog List** | `/products` | `sp_SearchProducts`, `sp_DeleteProduct` | Search input, hierarchical Category dropdown, Min/Max price inputs, In-Stock checkbox, Sort dropdown, stable Pagination controls. Row actions: **Edit** (opens 3.1), **Delete** (confirmation modal + verbatim blocked-delete message). |
+| **3.3 Analytics** | `/analytics` | `sp_GetTopSellingShops`, `fn_CalculateBuyerTier`, `fn_CalculateProductNetRevenue` | 3 panels: (1) Top Shops table with date/threshold/Top-N inputs (seeded default year 2026); (2) Buyer dropdown and tier comparison (`BUYER.Membership_Tier` stored vs calculated); (3) Product dropdown and Year Net Revenue calculator (year 2000–2100). |
