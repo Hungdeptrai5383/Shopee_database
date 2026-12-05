@@ -6,7 +6,8 @@ product net revenue (fn_CalculateProductNetRevenue). Validate dates and threshol
 from flask import (
     Blueprint,
     render_template,
-    request
+    request,
+    flash
 )
 
 import db
@@ -30,10 +31,17 @@ def dashboard():
     min_orders = request.args.get("min_orders", 0, type=int)
     top_n = request.args.get("top_n", 5, type=int)
 
-    top_shops = db.call_proc(
-        "sp_GetTopSellingShops",
-        [from_date, to_date, min_revenue, min_orders, top_n]
-    )
+    top_shops = []
+
+    try:
+        top_shops = db.call_proc(
+            "sp_GetTopSellingShops",
+            [from_date, to_date, min_revenue, min_orders, top_n]
+        )
+    except db.DBError as err:
+        # show the database's own validation message instead of hiding it
+        flash(str(err), "danger")
+        top_shops = []
 
     # -----------------------------------------------------------------
     # PANEL 2: Buyer Tier Comparison (Gọi fn_CalculateBuyerTier)

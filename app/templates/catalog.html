@@ -125,8 +125,9 @@
         {% endif %}
       </li>
       <li class="page-item active"><span class="page-link" style="background:var(--brand);border-color:var(--brand);color:#fff">{{ page }}</span></li>
-      <li class="page-item {{ 'disabled' if page * page_size >= products[0].Total_Count }}">
-        {% if page * page_size < products[0].Total_Count %}
+      {% set is_last = (page * page_size >= products[0].Total_Count) if products[0].Total_Count is defined else (products|length < page_size) %}
+      <li class="page-item {{ 'disabled' if is_last }}">
+        {% if not is_last %}
         <a class="page-link" href="{{ url_for('catalog.list_products', page=page+1, **qs) }}">Next &rsaquo;</a>
         {% else %}
         <span class="page-link">Next &rsaquo;</span>

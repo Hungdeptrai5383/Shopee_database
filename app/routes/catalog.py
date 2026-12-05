@@ -99,6 +99,7 @@ def delete_product():
             "from the top navbar dropdown first."
         )
 
+    # Gọi Stored Procedure sp_DeleteProduct (the only way the app deletes data)
     db.call_proc("sp_DeleteProduct", [requester_id, product_id])
 
     flash(
