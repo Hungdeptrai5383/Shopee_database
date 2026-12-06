@@ -1,0 +1,289 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{hyperref}
+
+\title{Report Writing Guide and Report Content\\Huy's M11--M15 Deliverables}
+\author{Group 7}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{How to Use This File}
+
+This is a self-contained LaTeX document containing both brief integration
+instructions and report-ready English text for sections 5.2, 5.3, and 7.1.
+The report content is based on the current SQL implementation and test scripts:
+\texttt{sql/parts/02d\_retrieval\_procs.sql},
+\texttt{sql/parts/02e\_functions.sql},
+\texttt{sql/04\_demo\_test\_cases.sql}, and
+\texttt{tests/test\_02.sql}.
+
+\begin{enumerate}
+  \item To submit this document as a standalone report, compile this file with
+        \texttt{pdflatex} (run it twice if a table of contents or references
+        are later added).
+  \item To integrate the content into the group's main report, copy sections
+        5.2, 5.3, and 7.1 from this document. Keep the existing section
+        numbering and adjust \texttt{\textbackslash subsection} or
+        \texttt{\textbackslash subsubsection} commands if the main report uses
+        a different hierarchy.
+  \item The tables use the \texttt{booktabs} and \texttt{tabularx} packages.
+        Retain those packages in the main report preamble.
+  \item The sample ranking row is taken from the M15 temporary Seller 11
+        order scenario. It illustrates the output and the effect of the
+        revenue threshold; it is not presented as a complete ranking result.
+  \item The test summary describes the cases encoded in the SQL files. It
+        does not claim that these scripts were executed as part of preparing
+        this report.
+\end{enumerate}
+
+\section{Stored Procedure \texttt{sp\_GetTopSellingShops}}
+\label{sec:top-selling-shops}
+
+The procedure \texttt{sp\_GetTopSellingShops} ranks sellers by the gross
+value of their successfully delivered orders. It accepts optional date
+filters and minimum thresholds, validates the inputs, aggregates order
+items by seller, and returns at most the requested number of shops.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Parameters of \texttt{sp\_GetTopSellingShops}}
+\label{tab:top-selling-shop-parameters}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Parameter & Type & Description \\
+\midrule
+\texttt{p\_FromDate} & \texttt{DATE} &
+Optional inclusive lower bound for \texttt{Order\_Date}. \\
+\texttt{p\_ToDate} & \texttt{DATE} &
+Optional inclusive upper bound for \texttt{Order\_Date}. \\
+\texttt{p\_MinRevenue} & \texttt{DECIMAL(15,0)} &
+Minimum gross revenue required for a shop. A \texttt{NULL} value is treated as zero. \\
+\texttt{p\_MinOrders} & \texttt{INT} &
+Minimum number of distinct delivered orders required. A \texttt{NULL} value is treated as zero. \\
+\texttt{p\_TopN} & \texttt{INT} &
+Maximum number of rows returned. A \texttt{NULL} or non-positive value defaults to 10. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Before executing the ranking query, the procedure checks that the start date
+does not follow the end date and that neither minimum threshold is negative.
+Invalid input raises SQLSTATE \texttt{45000}. The procedure then normalizes
+the optional thresholds and result limit.
+
+The aggregation joins \texttt{SELLER} to \texttt{USER}, \texttt{ORDERS}, and
+\texttt{HAS\_ITEM}. Only orders with status
+\texttt{Delivered Successfully} are included. Optional dates filter the order
+date inclusively. The rows are grouped by seller and owner so that each result
+represents one shop. The procedure calculates the number of distinct orders,
+the total units sold, and gross revenue, defined as the sum of
+\texttt{Quantity} multiplied by \texttt{Unit\_Price}. A \texttt{HAVING} clause
+applies the minimum order and revenue thresholds after aggregation. Results
+are sorted by gross revenue, delivered-order count, shop name, and seller ID,
+in that order, before applying the limit.
+
+The following is the Seller 11 row demonstrated by the M15 fixture. It is
+included when the procedure is called for 2026 with minimum revenue zero and
+at least one delivered order. Seller 11's demo order contributes 450,000 VND;
+it is excluded when the minimum revenue is raised to 1,000,000 VND.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Example row from the top-selling shops result}
+\label{tab:top-selling-shop-example}
+\begin{tabular}{@{}r l r r r@{}}
+\toprule
+Seller ID & Shop & Delivered Orders & Units Sold & Gross Revenue (VND) \\
+\midrule
+11 & Yen Fashion Boutique & 1 & 1 & 450,000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Functions for Buyer Tiers and Product Net Revenue}
+\label{sec:buyer-tier-product-revenue}
+
+\subsection{\texttt{fn\_CalculateBuyerTier}}
+
+The function \texttt{fn\_CalculateBuyerTier} takes a buyer ID and returns a
+tier as a \texttt{VARCHAR(10)} value. It first validates that the ID is not
+\texttt{NULL} and identifies an existing row in \texttt{BUYER}; otherwise, it
+raises SQLSTATE \texttt{45000} with the message
+\texttt{Buyer ID does not exist.}
+
+The function uses a cursor to retrieve \texttt{Total\_Amount} for that
+buyer's orders whose status is \texttt{Delivered Successfully}. A loop fetches
+each row, adds its order total to the running spending total, and increments
+the delivered-order count. A \texttt{NOT FOUND} handler sets a completion
+flag. The loop exits when there are no more rows, after which the cursor is
+closed.
+
+The return value is determined by the accumulated spending and order count:
+
+\begin{itemize}
+  \item \texttt{Platinum}: total spending is at least 50,000,000 VND and the
+        buyer has at least 10 delivered orders.
+  \item \texttt{Gold}: total spending is at least 20,000,000 VND.
+  \item \texttt{Silver}: total spending is at least 5,000,000 VND.
+  \item \texttt{Member}: none of the preceding conditions is met.
+\end{itemize}
+
+The function is called with \texttt{SELECT}, for example:
+
+\begin{verbatim}
+SELECT fn_CalculateBuyerTier(1) AS Calculated_Tier;
+\end{verbatim}
+
+\subsection{\texttt{fn\_CalculateProductNetRevenue}}
+
+The function \texttt{fn\_CalculateProductNetRevenue} accepts a product ID and
+a year, and returns the product's net revenue as
+\texttt{DECIMAL(15,0)}. It validates that the product exists and that the year
+is within the inclusive range 2000--2100. Invalid input raises SQLSTATE
+\texttt{45000}. If the product has no qualifying sales in that year, the
+accumulated revenue remains zero.
+
+A cursor selects the product's line items from orders that were successfully
+delivered in the requested year. For each line item, the function calculates
+the order subtotal by summing all item lines in that order. The effective
+discount is derived from the difference between the order subtotal and
+\texttt{Total\_Amount}, bounded between zero and the subtotal. This discount
+is allocated proportionally to the current product line:
+
+\[
+\text{Line Net Revenue}
+=
+\text{Line Gross}
+-
+\left(
+  \text{Effective Discount}
+  \times
+  \frac{\text{Line Gross}}{\text{Order Subtotal}}
+\right)
+\]
+
+The loop adds each non-negative line net revenue to a running total. If the
+order subtotal is zero, the line contributes zero. After all cursor rows have
+been processed and the cursor is closed, the function returns the rounded
+revenue total.
+
+Example calls use \texttt{SELECT}:
+
+\begin{verbatim}
+SELECT fn_CalculateProductNetRevenue(8, 2026) AS Net_Revenue;
+SELECT fn_CalculateProductNetRevenue(12, 2024) AS Historical_Net_Revenue;
+\end{verbatim}
+
+\section{End-to-End Test Suite Summary}
+\label{sec:end-to-end-test-summary}
+
+The test scripts cover both successful behavior and invalid operations.
+The M2 suite in \texttt{tests/test\_02.sql} contains seven positive lifecycle
+checks and six negative validation checks. The M15 demo in
+\texttt{sql/04\_demo\_test\_cases.sql} demonstrates Huy's ranking procedure
+and functions, CRUD operations, inventory behavior, review triggers, and
+validation failures. The negative cases in the demo capture the expected
+database error messages; unlike the M2 suite, most of these demonstrations
+print the captured message rather than recording a separate
+\texttt{PASS}/\texttt{FAIL} assertion.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Test suite coverage}
+\label{tab:test-suite-coverage}
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+Test script & Positive cases & Negative cases & Main coverage \\
+\midrule
+\texttt{tests/test\_02.sql} & 7 assertions & 6 assertions &
+Buyer cart creation; order totals and voucher discounts; points redemption
+and earning; order cancellation and points refund; rejection of invalid
+buyer, redemption, voucher, tracking, and delivery operations. \\
+\texttt{sql/04\_demo\_test\_cases.sql} &
+Multiple demonstrations & 9 expected rejections &
+Product search; top-shop ranking and \texttt{HAVING} thresholds; buyer tiers;
+product net revenue; CRUD; stock deduction, quantity update, and cancellation
+restoration; verified-review rules; validation of search, ranking, and
+function inputs. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Positive lifecycle checks in \texttt{tests/test\_02.sql}}
+\label{tab:test-02-positive-cases}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Test & Scenario & Expected result \\
+\midrule
+1 & Buyer creation &
+A cart is automatically created for each buyer. \\
+2 & Pending order with points redeemed &
+The order total is zero before item insertion, earned points remain zero,
+and the buyer's available points decrease by the redeemed amount. \\
+3 & Insert order items &
+The order total is recalculated from the inserted items and redeemed points. \\
+4 & Apply two capped vouchers &
+The total reflects both voucher caps and the points discount. \\
+5 & Update item quantity &
+The order total is recalculated after the quantity change. \\
+6 & Complete delivery &
+Earned points and the buyer's reward-point balance are updated correctly. \\
+7 & Cancel a processing order &
+The order becomes cancelled, earned points are cleared, and redeemed points
+are refunded. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Negative validation checks in \texttt{tests/test\_02.sql}}
+\label{tab:test-02-negative-cases}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Test & Invalid operation & Expected behavior \\
+\midrule
+1 & A banned buyer attempts to redeem points &
+The database rejects the order operation. \\
+2 & A buyer redeems more points than available &
+The database rejects the excessive redemption. \\
+3 & A delivered order is changed to cancelled &
+The database rejects the invalid state transition. \\
+4 & An expired promotion is applied to an order &
+The database rejects the voucher use. \\
+5 & Delivery tracking is dated before the order &
+The database rejects the tracking row. \\
+6 & An order is marked delivered without delivered tracking &
+The database rejects the state transition. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The M15 demo additionally exercises nine expected rejections: inserting an
+item owned by another seller; requesting more stock than is available;
+inserting a review from a buyer without a verified purchase; using a minimum
+price greater than the maximum price; supplying a reversed date range;
+passing a negative ranking threshold; using a nonexistent buyer ID; using a
+nonexistent product ID; and supplying a year outside the supported range.
+
+The demo also verifies inventory behavior: stock changes from 10 to 8 after
+inserting two units, then to 7 after increasing the order quantity to three,
+and returns to 10 when the order is cancelled. A final cleanup assertion
+raises an error if the demo leaves the temporary product's stock changed.
+
+\end{document}
