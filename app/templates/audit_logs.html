@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs{% endblock %}
+{% block content %}
+<div class="page-head d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1>Administrator audit logs</h1>
+    <p>Tracks admin actions on user accounts, including admin product deletions via <code>sp_DeleteProduct</code></p>
+  </div>
+</div>
+
+<form class="card-clean p-3 mb-3" method="get" action="{{ url_for('audit_logs') }}">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label" for="action">Filter by action</label>
+      <select class="form-select" id="action" name="action">
+        <option value="">All actions</option>
+        {% for act in actions %}
+        <option value="{{ act }}" {{ 'selected' if act == action_filter }}>{{ act }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-8 d-flex gap-2">
+      <button type="submit" class="btn btn-brand">Filter</button>
+      <a href="{{ url_for('audit_logs') }}" class="btn btn-outline-secondary">Clear</a>
+    </div>
+  </div>
+</form>
+
+{% if logs %}
+<div class="card-clean overflow-hidden">
+  <div class="px-3 py-2 border-bottom">
+    <small class="text-muted">Showing <b>{{ logs|length }}</b> audit log entr{{ 'y' if logs|length == 1 else 'ies' }} (newest first)</small>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Admin</th>
+          <th>Target user</th>
+          <th>Action</th>
+          <th>Reason / Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="text-nowrap small text-muted">{{ log.Audit_Date }}</td>
+          <td><strong>{{ log.Admin_Name }}</strong> <span class="text-muted small">(#{{ log.Admin_ID }})</span></td>
+          <td>
+            {{ log.Target_User_Name }} <span class="text-muted small">(#{{ log.Target_User_ID }})</span>
+            {% if log.Target_Status != 'Active' %}
+              <span class="badge bg-secondary ms-1">{{ log.Target_Status }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if log.Action == 'Delete Product' %}
+              <span class="badge-stock out">{{ log.Action }}</span>
+            {% else %}
+              <span class="tag">{{ log.Action }}</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ log.Reason or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card-clean p-5 text-center">
+  <h2 class="h5">No audit logs found</h2>
+  <p class="text-muted mb-0">No entries match the current filter.</p>
+</div>
+{% endif %}
+{% endblock %}

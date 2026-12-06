@@ -35,12 +35,17 @@ def create_app():
             users = db.query(
                 "SELECT u.User_ID, CONCAT(u.First_Name,' ',u.Last_Name) AS Name, "
                 "u.Account_Status, "
-                "CONCAT_WS('/', IF(s.User_ID IS NULL, NULL, 'Seller'), "
-                "              IF(a.User_ID IS NULL, NULL, 'Admin')) AS Roles "
+                "CONCAT_WS('/', "
+                "  IF(b.User_ID IS NULL, NULL, 'Buyer'), "
+                "  IF(s.User_ID IS NULL, NULL, 'Seller'), "
+                "  IF(sh.User_ID IS NULL, NULL, 'Shipper'), "
+                "  IF(a.User_ID IS NULL, NULL, 'Admin')) AS Roles "
                 "FROM USER u "
+                "LEFT JOIN BUYER b ON b.User_ID = u.User_ID "
                 "LEFT JOIN SELLER s ON s.User_ID = u.User_ID "
+                "LEFT JOIN SHIPPER sh ON sh.User_ID = u.User_ID "
                 "LEFT JOIN ADMINISTRATOR a ON a.User_ID = u.User_ID "
-                "WHERE s.User_ID IS NOT NULL OR a.User_ID IS NOT NULL ORDER BY Name")
+                "ORDER BY u.User_ID")
         except db.DBError:
             users = []
         return dict(acting_users=users, acting_user_id=session.get("acting_user_id"))
@@ -48,6 +53,51 @@ def create_app():
     @app.route("/")
     def index():
         return render_template("index.html")
+
+    @app.route("/audit-logs")
+    def audit_logs():
+        """Read-only view of AUDIT_LOG (includes admin product deletions)."""
+        action_filter = request.args.get("action", "").strip()
+        try:
+            if action_filter:
+                logs = db.query(
+                    "SELECT al.Audit_Date, al.Action, al.Reason, "
+                    "       al.Admin_ID, CONCAT(ua.First_Name, ' ', ua.Last_Name) AS Admin_Name, "
+                    "       al.User_ID AS Target_User_ID, "
+                    "       CONCAT(ut.First_Name, ' ', ut.Last_Name) AS Target_User_Name, "
+                    "       ut.Account_Status AS Target_Status "
+                    "FROM AUDIT_LOG al "
+                    "JOIN USER ua ON ua.User_ID = al.Admin_ID "
+                    "JOIN USER ut ON ut.User_ID = al.User_ID "
+                    "WHERE al.Action = %s "
+                    "ORDER BY al.Audit_Date DESC, al.Admin_ID, al.User_ID",
+                    (action_filter,),
+                )
+            else:
+                logs = db.query(
+                    "SELECT al.Audit_Date, al.Action, al.Reason, "
+                    "       al.Admin_ID, CONCAT(ua.First_Name, ' ', ua.Last_Name) AS Admin_Name, "
+                    "       al.User_ID AS Target_User_ID, "
+                    "       CONCAT(ut.First_Name, ' ', ut.Last_Name) AS Target_User_Name, "
+                    "       ut.Account_Status AS Target_Status "
+                    "FROM AUDIT_LOG al "
+                    "JOIN USER ua ON ua.User_ID = al.Admin_ID "
+                    "JOIN USER ut ON ut.User_ID = al.User_ID "
+                    "ORDER BY al.Audit_Date DESC, al.Admin_ID, al.User_ID"
+                )
+            actions = db.query(
+                "SELECT DISTINCT Action FROM AUDIT_LOG ORDER BY Action"
+            )
+        except db.DBError as err:
+            flash(str(err), "danger")
+            logs = []
+            actions = []
+        return render_template(
+            "audit_logs.html",
+            logs=logs,
+            actions=[row["Action"] for row in actions],
+            action_filter=action_filter,
+        )
 
     @app.route("/health")
     def health():

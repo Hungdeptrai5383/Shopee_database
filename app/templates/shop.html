@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ shop.Shop_Name }} — Shop{% endblock %}
+{% block content %}
+<div class="page-head d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1>
+      {{ shop.Shop_Name }}
+      {% if shop.Seller_Status == 'Active' %}
+        <span class="badge-stock in align-middle ms-1">Active</span>
+      {% else %}
+        <span class="badge-stock out align-middle ms-1">{{ shop.Seller_Status }}</span>
+      {% endif %}
+    </h1>
+    <p>Owner: <strong>{{ shop.Owner_Name }}</strong> (#{{ shop.Seller_ID }}) &middot; {{ shop.City }} &middot; Active since {{ shop.Activation_Date }}</p>
+  </div>
+  <a href="{{ url_for('catalog.list_products') }}" class="btn btn-outline-secondary">&lsaquo; Back to Catalog</a>
+</div>
+
+<div class="card-clean p-3 mb-4">
+  <div class="row g-3">
+    <div class="col-md-8">
+      <div class="stat-label mb-1">About this shop</div>
+      <p class="mb-0">{{ shop.Shop_Description or 'No description provided.' }}</p>
+    </div>
+    <div class="col-md-4">
+      <div class="stat-label mb-1">Contact</div>
+      <div class="small">{{ shop.Email }}</div>
+      {% if phones %}
+      <div class="small text-muted mt-1">{{ phones|join(' · ') }}</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if products %}
+<div class="card-clean overflow-hidden">
+  <div class="px-3 py-2 border-bottom">
+    <small class="text-muted"><b>{{ products|length }}</b> product{{ '' if products|length == 1 else 's' }} from {{ shop.Shop_Name }}</small>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Category</th>
+          <th class="text-end">Price</th>
+          <th class="text-center">Stock</th>
+          <th>Rating</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+        <tr>
+          <td>
+            <div class="pname">
+              <span class="text-muted small fw-normal me-1">#{{ product.Product_ID }}</span>{{ product.Product_Name }}
+            </div>
+            {% if product.Description %}<div class="pdesc">{{ product.Description }}</div>{% endif %}
+          </td>
+          <td><span class="tag">{{ product.Category_Name }}</span></td>
+          <td class="text-end price">{{ "{:,.0f}".format(product.Unit_Price) }} ₫</td>
+          <td class="text-center">
+            {% if product.Stock_Quantity == 0 %}
+              <span class="badge-stock out">Out of stock</span>
+            {% elif product.Stock_Quantity <= 5 %}
+              <span class="badge-stock low">Only {{ product.Stock_Quantity }} left</span>
+            {% else %}
+              <span class="badge-stock in">{{ product.Stock_Quantity }} in stock</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if product.Avg_Rating and product.Avg_Rating > 0 %}
+              {% set full = product.Avg_Rating|round(0, 'common')|int %}
+              <span class="stars">{{ '★' * full }}{{ '☆' * (5 - full) }}</span>
+              <small class="text-muted">{{ "%.1f"|format(product.Avg_Rating) }}</small>
+            {% else %}
+              <span class="text-muted small">No reviews</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('product_form.edit', product_id=product.Product_ID) }}">Edit</a>
+            <form class="d-inline" method="post" action="{{ url_for('catalog.delete_product') }}"
+                  data-confirm="Delete product #{{ product.Product_ID }} ({{ product.Product_Name }})?"
+                  onsubmit="return confirm(this.dataset.confirm);">
+              <input type="hidden" name="product_id" value="{{ product.Product_ID }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card-clean p-5 text-center">
+  <h2 class="h5">No products listed</h2>
+  <p class="text-muted mb-0">This shop currently has no products.</p>
+</div>
+{% endif %}
+{% endblock %}

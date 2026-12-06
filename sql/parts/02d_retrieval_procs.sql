@@ -82,6 +82,7 @@ BEGIN
         c.Category_Name,
         p.Seller_ID,
         s.Shop_Name,
+        CONCAT(u.First_Name, ' ', u.Last_Name) AS Seller_Name,
         u.Account_Status AS Seller_Status,
 
         (

@@ -48,13 +48,14 @@
       <a class="nav-link {{ 'active' if ep.startswith('catalog') }}" href="{{ url_for('catalog.list_products') }}">Catalog</a>
       <a class="nav-link {{ 'active' if ep.startswith('product_form') }}" href="{{ url_for('product_form.new') }}">Add product</a>
       <a class="nav-link {{ 'active' if ep.startswith('analytics') }}" href="{{ url_for('analytics.dashboard') }}">Analytics</a>
+      <a class="nav-link {{ 'active' if ep == 'audit_logs' }}" href="{{ url_for('audit_logs') }}">Audit Logs</a>
     </nav>
     <form class="d-flex align-items-center gap-2 py-2" method="post" action="{{ url_for('set_user') }}">
       <small class="text-muted text-nowrap">Acting as</small>
       <select name="user_id" class="form-select form-select-sm" style="min-width:230px" onchange="this.form.submit()" aria-label="Acting user">
         <option value="">Select user...</option>
         {% for u in acting_users %}
-        <option value="{{ u.User_ID }}" {{ 'selected' if u.User_ID == acting_user_id }}>{{ u.Name }} ({{ u.Roles }} &middot; {{ u.Account_Status }})</option>
+        <option value="{{ u.User_ID }}" {{ 'selected' if u.User_ID == acting_user_id }}>#{{ u.User_ID }} {{ u.Name }} ({{ u.Roles }} &middot; {{ u.Account_Status }})</option>
         {% endfor %}
       </select>
     </form>

@@ -77,11 +77,21 @@
         {% for product in products %}
         <tr>
           <td>
-            <div class="pname">{{ product.Product_Name }}</div>
+            <div class="pname">
+              <span class="text-muted small fw-normal me-1">#{{ product.Product_ID }}</span>{{ product.Product_Name }}
+            </div>
             {% if product.Description %}<div class="pdesc">{{ product.Description }}</div>{% endif %}
           </td>
           <td><span class="tag">{{ product.Category_Name }}</span></td>
-          <td>{{ product.Shop_Name }}</td>
+          <td>
+            <a class="fw-semibold text-decoration-none" href="{{ url_for('catalog.shop_detail', seller_id=product.Seller_ID) }}">{{ product.Shop_Name }}</a>
+            <div class="small text-muted">
+              {% if product.Seller_Name %}{{ product.Seller_Name }} {% endif %}(#{{ product.Seller_ID }})
+              {% if product.Seller_Status and product.Seller_Status != 'Active' %}
+                <span class="badge bg-secondary ms-1">{{ product.Seller_Status }}</span>
+              {% endif %}
+            </div>
+          </td>
           <td class="text-end price">{{ "{:,.0f}".format(product.Unit_Price) }} ₫</td>
           <td class="text-center">
             {% if product.Stock_Quantity == 0 %}

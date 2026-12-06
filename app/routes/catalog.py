@@ -148,3 +148,40 @@ def delete_product():
         flash(str(err), "danger")
 
     return redirect(back_url)
+
+
+@bp.route("/shop/<int:seller_id>", methods=["GET"])
+def shop_detail(seller_id):
+    """Shop storefront page: seller profile + all products from this seller."""
+    shop = db.query_one(
+        "SELECT s.User_ID AS Seller_ID, s.Shop_Name, s.Shop_Description, s.Activation_Date, "
+        "       CONCAT(u.First_Name, ' ', u.Last_Name) AS Owner_Name, "
+        "       u.Email, u.City, u.Account_Status AS Seller_Status "
+        "FROM SELLER s "
+        "JOIN USER u ON u.User_ID = s.User_ID "
+        "WHERE s.User_ID = %s",
+        (seller_id,),
+    )
+    if not shop:
+        flash(f"Seller #{seller_id} does not exist.", "danger")
+        return redirect(url_for("catalog.list_products"))
+
+    phones = db.query(
+        "SELECT Phone_Number FROM SELLER_PHONE WHERE User_ID = %s ORDER BY Phone_Number",
+        (seller_id,),
+    )
+    products = db.query(
+        "SELECT p.Product_ID, p.Product_Name, p.Unit_Price, p.Stock_Quantity, "
+        "       p.Avg_Rating, p.Description, c.Category_Name "
+        "FROM PRODUCT p "
+        "JOIN CATEGORY c ON c.Category_ID = p.Category_ID "
+        "WHERE p.Seller_ID = %s "
+        "ORDER BY p.Product_ID DESC",
+        (seller_id,),
+    )
+    return render_template(
+        "shop.html",
+        shop=shop,
+        phones=[row["Phone_Number"] for row in phones],
+        products=products,
+    )

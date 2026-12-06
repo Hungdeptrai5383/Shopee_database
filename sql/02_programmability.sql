@@ -330,6 +330,7 @@ CREATE PROCEDURE sp_DeleteProduct(
 )
 BEGIN
   DECLARE v_OwnerSellerID   INT;
+  DECLARE v_ProductName     VARCHAR(200);
   DECLARE v_RequesterStatus VARCHAR(10);
   DECLARE v_IsAdmin         TINYINT(1) DEFAULT 0;
   DECLARE v_ErrMsg          VARCHAR(128);
@@ -342,7 +343,8 @@ BEGIN
       SET MESSAGE_TEXT = 'Product_ID does not exist (received NULL).';
   END IF;
 
-  SELECT Seller_ID INTO v_OwnerSellerID
+  SELECT Seller_ID, Product_Name
+    INTO v_OwnerSellerID, v_ProductName
   FROM PRODUCT
   WHERE Product_ID = p_ProductID;
 
@@ -394,6 +396,17 @@ BEGIN
       DELETE FROM PRODUCT_IMAGE WHERE Product_ID = p_ProductID;
       DELETE FROM INSPECT       WHERE Product_ID = p_ProductID;
       DELETE FROM PRODUCT       WHERE Product_ID = p_ProductID;
+
+      IF v_IsAdmin = 1 THEN
+        INSERT IGNORE INTO AUDIT_LOG (User_ID, Audit_Date, Action, Reason, Admin_ID)
+        VALUES (
+          v_OwnerSellerID,
+          CURRENT_TIMESTAMP,
+          'Delete Product',
+          LEFT(CONCAT('Deleted Product #', p_ProductID, ' (', v_ProductName, ')'), 500),
+          p_RequesterID
+        );
+      END IF;
     COMMIT;
   END;
 
@@ -488,6 +501,7 @@ BEGIN
         c.Category_Name,
         p.Seller_ID,
         s.Shop_Name,
+        CONCAT(u.First_Name, ' ', u.Last_Name) AS Seller_Name,
         u.Account_Status AS Seller_Status,
 
         (
