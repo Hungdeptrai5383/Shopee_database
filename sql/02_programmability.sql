@@ -899,6 +899,11 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 
+  IF NEW.Order_Date <> OLD.Order_Date THEN
+    SET v_msg = LEFT(CONCAT('Order_Date of order ', OLD.Order_ID, ' cannot be changed'), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+
   -- Order lifecycle (constraint 2):
   -- Pending -> Processing -> In Transit -> Delivered Successfully; Cancelled only from Pending/Processing
   IF NEW.Order_Status <> OLD.Order_Status THEN
