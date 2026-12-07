@@ -1,7 +1,7 @@
 -- =====================================================================
 -- tests/test_hung.sql  |  Verification suite for Hung-P's parts
 --   M1  01_create_tables.sql        (every PK / FK / UNIQUE / CHECK, view)
---   M2  02b_triggers_order_derived  (all 15 order-side triggers + helpers)
+--   M2  02b_triggers_order_derived  (all 18 order-side triggers + 5 helpers)
 --
 -- HOW TO RUN (needs 01 + 02 already loaded; 03 data is NOT needed):
 --   mysql -u root -p --default-character-set=utf8mb4 < tests/test_hung.sql
@@ -395,24 +395,25 @@ CALL sp_T_run('M1 INSPECT', 'Valid inspect row accepted',
 -- =====================================================================
 -- 3. M2 - structure: all objects exist and are ordered correctly
 -- =====================================================================
-CALL sp_T_ok('M2 structure', 'All 15 M2 triggers exist',
+CALL sp_T_ok('M2 structure', 'All 18 M2 triggers exist',
   (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = 'shopee_vn' AND trigger_name IN (
      'trg_buyer_ai_create_cart','trg_orders_bi_validate','trg_orders_bu_validate','trg_orders_bu_derive',
      'trg_orders_ai_points','trg_orders_au_points','trg_orders_ad_points',
      'trg_hasitem_ai_total','trg_hasitem_au_total','trg_hasitem_ad_total',
-     'trg_voucher_bi','trg_voucher_ai_total','trg_voucher_ad_total',
-     'trg_tracking_bi_validate','trg_tracking_bu_validate')) = 15,
-  'expected 15');
+     'trg_voucher_bi','trg_voucher_bu','trg_voucher_bd',
+     'trg_voucher_ai_total','trg_voucher_au_total','trg_voucher_ad_total',
+     'trg_tracking_bi_validate','trg_tracking_bu_validate')) = 18,
+  'expected 18');
 
 CALL sp_T_ok('M2 structure', 'Derive trigger fires AFTER validate trigger (dependency order)',
   (SELECT d.action_order FROM information_schema.triggers d WHERE d.trigger_schema = 'shopee_vn' AND d.trigger_name = 'trg_orders_bu_derive')
   > (SELECT v.action_order FROM information_schema.triggers v WHERE v.trigger_schema = 'shopee_vn' AND v.trigger_name = 'trg_orders_bu_validate'),
   'FOLLOWS trg_orders_bu_validate');
 
-CALL sp_T_ok('M2 structure', 'Helper routines exist (2 functions + 2 procedures)',
+CALL sp_T_ok('M2 structure', 'Helper routines exist (2 functions + 3 procedures)',
   (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = 'shopee_vn' AND routine_name IN
-     ('fn_OrderSubtotal','fn_OrderVoucherDiscount','sp_RecalcBuyerPoints','sp_CheckTrackingTimestamp')) = 4,
-  'expected 4');
+     ('fn_OrderSubtotal','fn_OrderVoucherDiscount','sp_RecalcBuyerPoints','sp_CheckTrackingTimestamp','sp_CheckVoucherUsage')) = 5,
+  'expected 5');
 
 -- =====================================================================
 -- 4. M2 - trg_buyer_ai_create_cart (total participation BUYER -> CART)
@@ -626,6 +627,8 @@ CALL sp_T_expect_error('M2 order update', 'Buyer_ID of an order cannot be change
   "UPDATE ORDERS SET Buyer_ID = 6 WHERE Order_ID = 109", '%cannot be changed%');
 CALL sp_T_expect_error('M2 order update', 'Seller_ID of an order cannot be changed',
   "UPDATE ORDERS SET Seller_ID = 8 WHERE Order_ID = 109", '%cannot be changed%');
+CALL sp_T_expect_error('M2 order update', 'Order_Date of an order cannot be changed',
+  "UPDATE ORDERS SET Order_Date = '2026-06-04 10:00:00' WHERE Order_ID = 109", '%cannot be changed%');
 
 CALL sp_T_item(110, 3, 1, 20000);
 CALL sp_T_expect_error('M2 order update', 'Banned buyer cannot raise redeemed points on an existing order',
@@ -710,6 +713,31 @@ CALL sp_T_expect_error('M2 voucher', 'Boundary: day BEFORE the promotion starts 
 CALL sp_T_order(117, 6, 3, 0, '2026-06-02 10:00:00');
 CALL sp_T_expect_error('M2 voucher', 'Boundary: day AFTER the promotion ends is rejected',
   "INSERT INTO USE_VOUCHER VALUES (117,6)", '%is valid%cannot be used%');
+
+-- trg_voucher_bu (via sp_CheckVoucherUsage) + trg_voucher_au_total
+CALL sp_T_expect_error('M2 voucher', 'UPDATE voucher to an expired promotion is rejected (trg_voucher_bu)',
+  "UPDATE USE_VOUCHER SET Promotion_ID = 3 WHERE Order_ID = 115 AND Promotion_ID = 6", '%is valid%cannot be used%');
+
+UPDATE USE_VOUCHER SET Promotion_ID = 1 WHERE Order_ID = 115 AND Promotion_ID = 6;
+CALL sp_T_ok('M2 voucher', 'UPDATE voucher on Pending order recomputes total: 1,000,000 - 80,000 = 920,000 (trg_voucher_au_total)',
+  (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 115) = 920000,
+  CONCAT('total=', (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 115)));
+
+-- Moving a voucher between two Pending orders refreshes BOTH orders
+CALL sp_T_order(122, 6, 3, 0, '2026-06-01 12:00:00');
+CALL sp_T_item(122, 1, 1, 1000000);
+UPDATE USE_VOUCHER SET Order_ID = 122 WHERE Order_ID = 115 AND Promotion_ID = 1;
+CALL sp_T_ok('M2 voucher', 'Moving a voucher to another Pending order recomputes both orders (trg_voucher_au_total)',
+  (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 115) = 1000000
+  AND (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 122) = 920000,
+  CONCAT('o115=', (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 115), ' o122=', (SELECT Total_Amount FROM ORDERS WHERE Order_ID = 122)));
+
+-- trg_voucher_bu & trg_voucher_bd on non-Pending order
+UPDATE ORDERS SET Order_Status = 'Processing' WHERE Order_ID = 122;
+CALL sp_T_expect_error('M2 voucher', 'Voucher cannot be updated on a non-Pending order (trg_voucher_bu)',
+  "UPDATE USE_VOUCHER SET Promotion_ID = 2 WHERE Order_ID = 122 AND Promotion_ID = 1", '%Pending%');
+CALL sp_T_expect_error('M2 voucher', 'Voucher cannot be deleted from a non-Pending order (trg_voucher_bd)',
+  "DELETE FROM USE_VOUCHER WHERE Order_ID = 122 AND Promotion_ID = 1", '%Pending%');
 
 -- =====================================================================
 -- 11. M2 - delivery tracking timestamp (constraint 8)
