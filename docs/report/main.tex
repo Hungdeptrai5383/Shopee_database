@@ -1,0 +1,1662 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.2cm]{geometry}
+
+\usepackage{iftex}
+\ifTUTeX
+  \usepackage{fontspec}
+  \usepackage[english, provide=*]{babel}
+  \babelfont{rm}{Latin Modern Roman}
+  \babelfont{sf}{Latin Modern Sans}
+  \babelfont{tt}{Latin Modern Mono}
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage[english]{babel}
+  \usepackage{lmodern}
+\fi
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{hyperref}
+\usepackage{url}
+
+\definecolor{MutedGray}{HTML}{64748B}
+\definecolor{TodoRed}{HTML}{B91C1C}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.75\baselineskip}
+\setlength{\headheight}{14pt}
+
+% Ragged-right fixed-width column types so long identifiers wrap cleanly without overflowing
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textbf{Ho Chi Minh City University of Technology} --- Faculty of Computer Science and Engineering}
+\lfoot{\scriptsize Database Systems (CO2013) --- Semester 261}
+\rfoot{\scriptsize Page \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+
+\usepackage{listings}
+\usepackage{upquote} % keeps straight single quotes in SQL strings
+
+\definecolor{sqlkeyword}{RGB}{0, 92, 197}
+\definecolor{sqlcomment}{RGB}{106, 115, 125}
+\definecolor{sqlstring}{RGB}{3, 47, 98}
+\definecolor{sqlbg}{RGB}{248, 249, 250}
+
+\lstdefinelanguage{MySQL}{
+  morekeywords={
+    CREATE, TRIGGER, AFTER, BEFORE, INSERT, UPDATE, DELETE, ON, FOR, EACH, ROW,
+    FOLLOWS, BEGIN, END, DECLARE, SET, IF, THEN, ELSE, ELSEIF, SELECT, FROM,
+    WHERE, INTO, VALUES, RETURNS, FUNCTION, PROCEDURE, DETERMINISTIC, READS,
+    SQL, DATA, SIGNAL, SQLSTATE, MESSAGE_TEXT, DECIMAL, INT, VARCHAR, DATE,
+    DATETIME, COALESCE, SUM, LEAST, GREATEST, FLOOR, CONCAT, LEFT, IFNULL,
+    TEXT, IN, OUT, NULLIF, ROUND, AVG, TRIM, CHAR_LENGTH, LAST_INSERT_ID,
+    START, TRANSACTION, COMMIT, ROLLBACK, RESIGNAL, EXIT, CONTINUE, HANDLER,
+    SQLEXCEPTION, NOT, EXISTS, NULL, IS, AND, OR, CALL, JOIN, AS, IGNORE,
+    CURRENT_TIMESTAMP, WITH, RECURSIVE, UNION, ALL, OVER, COUNT, ORDER, BY,
+    CASE, WHEN, ASC, DESC, LIMIT, OFFSET, TINYINT, LIKE, GROUP, HAVING,
+    DISTINCT, CURSOR, OPEN, FETCH, CLOSE, LOOP, LEAVE, REPEAT, UNTIL,
+    RETURN, YEAR
+  },
+  sensitive=false,
+  morecomment=[l]{--},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]',
+  morestring=[b]"
+}
+
+\lstset{
+  language=MySQL,
+  backgroundcolor=\color{sqlbg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{sqlkeyword}\bfseries,
+  commentstyle=\color{sqlcomment}\itshape,
+  stringstyle=\color{sqlstring},
+  numbers=left,
+  numberstyle=\tiny\color{sqlcomment},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{black!15},
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  tabsize=2,
+  upquote=true,
+  mathescape=false,
+  captionpos=b
+}
+
+% Renders the real screenshot automatically once placed in Report/images/,
+% otherwise draws a framed placeholder box with the exact target filename.
+\newcommand{\screenshotplaceholder}[4][4.4cm]{%
+  \IfFileExists{#2}{%
+    \includegraphics[width=#3]{#2}%
+  }{%
+    \fcolorbox{black!30}{sqlbg}{%
+      \parbox[c][#1][c]{\dimexpr#3-2\fboxsep-2\fboxrule\relax}{%
+        \centering\small\color{MutedGray}%
+        \textbf{[Live UI Screenshot Placeholder]}\\[0.35em]%
+        \texttt{\detokenize{#2}}\\[0.35em]%
+        {\footnotesize #4}%
+      }%
+    }%
+  }%
+}
+
+
+\begin{document}
+
+%==============================================================
+% TITLE PAGE
+%==============================================================
+\begin{titlepage}
+    \begin{center}
+        \textbf{VIETNAM NATIONAL UNIVERSITY HO CHI MINH CITY} \\
+        \textbf{UNIVERSITY OF TECHNOLOGY} \\
+        \textbf{FACULTY OF COMPUTER SCIENCE AND ENGINEERING} \\[0.6cm]
+
+        \includegraphics[height=2.6cm]{images/logobk.png} \\[0.6cm]
+
+        {\large \textbf{Database Systems (CO2013)}} \\
+        \rule{\linewidth}{0.5pt} \\[0.35cm]
+        {\huge \textit{\textbf{Assignment 2}} \\[0.25cm]
+        \textbf{\textit{MySQL Database for Shopee Viet Nam}}} \\[0.2cm]
+        \rule{\linewidth}{0.5pt} \\[0.4cm]
+
+        \hfill {\large Class CC01 --- Group 7} \\[0.3cm]
+
+        \begin{flushleft}
+            \textbf{Instructor:} Duong Huynh Anh Duc \\[0.2cm]
+            \textbf{Students:}
+        \end{flushleft}
+
+        \vspace{0.1cm}
+        \renewcommand{\arraystretch}{1.25}
+        \begin{tabular}{clcc}
+            \toprule
+            \textbf{No.} & \textbf{Full Name} & \textbf{Student ID} & \textbf{Class} \\
+            \midrule
+            1 & Le Mai Minh Hieu & 2452331 & CC01 \\
+            2 & Dao Nguyen Hung & 2452421 & CC01 \\
+            3 & Pham Quang Huy & 2352405 & CC01 \\
+            4 & Phan Minh Hung & 2452427 & CC01 \\
+            \bottomrule
+        \end{tabular}
+
+        \par\vfill
+        {Ho Chi Minh City, December 2026}
+    \end{center}
+\end{titlepage}
+
+%==============================================================
+% TABLE OF CONTENTS
+%==============================================================
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{2}
+\tableofcontents
+\newpage
+
+%==============================================================
+\section{Executive Summary \& System Overview}
+%==============================================================
+
+\subsection{Assignment Overview \& Problem Domain}
+
+This report documents a multi-seller e-commerce marketplace Shopee Viet Nam, where Buyers search for products, manage shopping carts, place orders, apply promotions and loyalty points, track deliveries, and write reviews; Sellers operate a storefront, list products, and fulfil orders; Shippers record delivery milestones; and Administrators audit accounts and inspect product listings. In Assignment~1 this domain was analysed, modelled as an Enhanced ER diagram (a total, overlapping specialization of \texttt{USER} into four subclasses, three weak entities, and a recursive category hierarchy), and mapped to a relational schema of 19 tables together with 10 semantic constraints.
+
+Assignment~2 moves from that conceptual and logical design to a working physical implementation. The group chose \textbf{MySQL 8.0.16+} as the DBMS and implements the design in three stages: (1) creating all 19 tables, constraints, and sample data; (2) writing the triggers, stored procedures, and scalar stored functions that enforce business logic inside the database; and (3) building a Flask web application connected to the live database. Table~\ref{tab:coverage} maps each assignment requirement to its corresponding report section.
+
+\begin{table}[H]
+\centering
+\caption{Coverage of the Assignment 2 requirements}
+\label{tab:coverage}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}l Y c l@{}}
+\toprule
+\textbf{Item} & \textbf{Requirement} & \textbf{Pts} & \textbf{Report Section} \\
+\midrule
+1.1 & Create \emph{all} designed tables with primary key, foreign key, data, and semantic constraints (\texttt{CHECK} or triggers where appropriate) & 2 & Sections 2.1, 2.2 \\
+1.2 & Meaningful sample data, at least 5 rows per table & 1 & Section 2.3 \\
+2.1 & Insert / update / delete stored procedures for one table, with validation and specific error messages & 1 & Section 3 \\
+2.2 & Triggers: business constraint enforcement and derived-attribute maintenance (with dependencies computed in order) & 1 & Section 4 \\
+2.3 & Two data-retrieval procedures (multi-table with \texttt{WHERE}/\texttt{ORDER BY}; aggregate with \texttt{GROUP BY}/\texttt{HAVING}) & 1 & Section 5 \\
+2.4 & Two functions using \texttt{IF}/loops, a cursor, queries, and input validation & 1 & Section 5 \\
+3.1 & Screen for insert / update / delete on the table of item 2.1 & 1 & Section 6 \\
+3.2 & List screen driven by a procedure of item 2.3, with search, sort, validation, and error handling & 1 & Section 6 \\
+3.3 & Screen demonstrating one more procedure (2.3) or function (2.4) & 1 & Section 6 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The table chosen for the data-modification procedures of item~2.1 is \texttt{PRODUCT}; the procedures are \texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, and \texttt{sp\_DeleteProduct} (Section~3). Every write operation in the web application executes exclusively through these stored procedures.
+
+\subsection{System Architecture \& Technology Stack}
+
+The system follows a thin-application, thick-database architecture: validation, derived-value maintenance, and business rules reside in MySQL, while the Flask web application collects user input, invokes stored routines via \texttt{app/db.py}, and renders results and verbatim \texttt{SIGNAL SQLSTATE '45000'} error messages.
+
+\begin{table}[H]
+\centering
+\caption{Layered system architecture}
+\label{tab:arch}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}L{2.5cm} Y@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology \& Responsibility} \\
+\midrule
+Presentation & \textbf{Browser + Bootstrap 5} (\texttt{base.html}, Screens 3.1--3.3, navbar Acting User switcher). \\
+Application & \textbf{Python 3 + Flask} (\texttt{app/app.py}, \texttt{app/routes/}, \texttt{app/config.py}) managing session context (\texttt{acting\_user\_id}) and HTTP routing. \\
+Data Access & \textbf{\texttt{mysql-connector-python}} via \texttt{app/db.py} (\texttt{call\_proc}, \texttt{call\_fn}, \texttt{DBError} verbatim forwarding, and \texttt{/health} live check). \\
+Database & \textbf{MySQL 8.0.16+} (\texttt{shopee\_vn}, \texttt{utf8mb4}): 19 tables, \texttt{CHECK} constraints, triggers, stored procedures, and scalar functions. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{MySQL 8.0.16+ Enforcement:} MySQL 8.0.16 is the first release that actively enforces \texttt{CHECK} constraints (earlier versions parse and ignore them). The schema uses \texttt{utf8mb4} encoding and relies on \texttt{CHECK} constraints for single-row rules and triggers for cross-table or state-transition rules.
+  \item \textbf{Automated Rebuild Pipeline (\path{scripts/run_all.ps1} \& \path{scripts/run_all.sh}):} Each teammate edits only their assigned file under \path{sql/parts/}. Running \path{.\scripts\run_all.ps1} (Windows PowerShell) or \path{./scripts/run_all.sh} (macOS/Linux/Git Bash) loads credentials from \texttt{.env}, concatenates \path{sql/parts/02*} into \path{sql/02_programmability.sql} (procedures/functions first, then order/inventory/review triggers) and \path{sql/parts/03*} into \path{sql/03_insert_data.sql} (catalog fixtures before order lifecycles), and executes \path{01_create_tables.sql} $\to$ \path{02_programmability.sql} $\to$ \path{03_insert_data.sql} $\to$ \path{04_demo_test_cases.sql} through the \texttt{mysql} CLI with \texttt{utf8mb4}.
+\end{itemize}
+
+\subsection{Team Work Division}
+
+Work is partitioned into modules M0--M17 so that each member owns dedicated SQL part files and corresponding Flask routes, and every member authors at least one Section~2 programmability deliverable. Table~\ref{tab:team} summarizes the division of work.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Team work division by module (M0--M17)}
+\label{tab:team}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\textwidth}{@{}L{2.2cm} L{1.3cm} Y L{4.5cm} L{2.7cm}@{}}
+\toprule
+\textbf{Member} & \textbf{Modules} & \textbf{Core Responsibilities} & \textbf{SQL Files} & \textbf{App / Infra} \\
+\midrule
+Phan Minh Hung & M0--M3 & Contracts/docs (M0), 19-table DDL (M1), order derived-attribute \& lifecycle triggers (M2), Flask/DB foundation, rebuild scripts \& final integration (M3) & \path{01_create_tables.sql},\newline \path{parts/02b_triggers_order_derived.sql},\newline \path{tests/test_hung.sql} & \path{app/app.py},\newline \path{app/db.py},\newline \path{app/config.py},\newline \path{scripts/run_all.*} \\
+Le Mai Minh Hieu & M4--M6, M17 & Product CRUD procedures (M4), catalog seed data (M5), Product Form UI (M6), verified-review \& rating trigger (M17) & \path{parts/02a_product_crud.sql},\newline \path{parts/02f_trigger_review.sql},\newline \path{parts/03a_catalog_data.sql},\newline \path{tests/test_hieu_m4_m5_m17.sql} & \path{app/routes/product_form.py}\newline (Screen 3.1) \\
+Dao Nguyen Hung  & M7--M10 & Inventory stock trigger (M7), catalog search procedure (M8), Catalog List \& Analytics UI (M9--M10) & \path{parts/02c_trigger_inventory.sql},\newline \path{parts/02d_retrieval_procs.sql} (search),\newline \path{tests/test_hungd_m7_m8.sql} & \path{app/routes/catalog.py},\newline \path{analytics.py}\newline (Screens 3.2, 3.3) \\
+Pham Quang Huy & M11--M15, M16 (coord.) & Top-selling shops procedure (M11), scalar functions (M12--M13), order/review seed data (M14), live demo script (M15), defense pack coordination (M16) & \path{parts/02d_retrieval_procs.sql} (top shops),\newline \path{parts/02e_functions.sql},\newline \path{parts/03b_order_data.sql},\newline \path{04_demo_test_cases.sql},\newline \path{tests/test_huy_m11_m14.sql} & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All four members additionally collaborate on the shared M16 defense pack (coordinated by Pham Quang Huy), peer cross-reviews across modules, and the rubric-aligned verification suite in \path{tests/demo/}.
+
+%==============================================================
+\section{Database Schema \& Integrity Constraints}
+%==============================================================
+
+\subsection{Final Relational Schema (19 Tables)}
+
+The physical relational schema implements all 19 InnoDB tables derived from the Assignment~1 EER diagram in \path{sql/01_create_tables.sql} (Table~\ref{tab:schema}). Superclass \texttt{USER} and its four subclasses (\texttt{BUYER}, \texttt{SELLER}, \texttt{SHIPPER}, \texttt{ADMINISTRATOR}) share \texttt{User\_ID} as both primary and foreign key, supporting overlapping roles (e.g., an account acting as both Buyer and Seller). Composite attributes (\texttt{Name}, \texttt{Address}) are flattened into columns; multivalued attributes become separate tables (\texttt{SELLER\_PHONE}, \texttt{PRODUCT\_IMAGE}); weak entities carry their owner's key; and many-to-many relationships become associative tables. Monetary values in VND use \texttt{DECIMAL(15,0)}, percentages and ratings use \texttt{DECIMAL(5,2)} and \texttt{DECIMAL(3,2)}, Unicode strings use \texttt{utf8mb4\_unicode\_ci}, and a secondary index \texttt{idx\_orders\_status\_date} is defined on \texttt{ORDERS(Order\_Status, Order\_Date)}. The derived attribute \texttt{Age} is not stored on \texttt{USER}; instead, it is computed dynamically via the \texttt{v\_user\_age} view (\texttt{TIMESTAMPDIFF(YEAR, Date\_Of\_Birth, CURDATE())}). By contrast, \texttt{ORDERS.Total\_Amount}, \texttt{ORDERS.Points\_Earned}, \texttt{BUYER.Reward\_Points}, and \texttt{PRODUCT.Avg\_Rating} are stored as physical columns defaulting to 0 and maintained automatically by triggers (Section~4).
+
+\begingroup
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\begin{longtable}{@{}r L{2.7cm} L{2.8cm} L{5.1cm} L{4.2cm}@{}}
+\caption{Relational schema and column data types of \texttt{shopee\_vn} (19 InnoDB tables + \texttt{v\_user\_age} view)}\label{tab:schema}\\
+\toprule
+\textbf{No.} & \textbf{Table} & \textbf{Primary Key} & \textbf{Columns \& MySQL Data Types} & \textbf{Foreign Keys / Unique Keys} \\
+\midrule
+\endfirsthead
+\multicolumn{5}{l}{\small\emph{Table~\ref{tab:schema} (continued)}}\\
+\toprule
+\textbf{No.} & \textbf{Table} & \textbf{Primary Key} & \textbf{Columns \& MySQL Data Types} & \textbf{Foreign Keys / Unique Keys} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & \texttt{USER} & \texttt{User\_ID} (\texttt{INT AI}) & \texttt{Email VARCHAR(255)}, \texttt{Password VARCHAR(255)}, \texttt{First\_Name}/\texttt{Last\_Name VARCHAR(50)}, \texttt{Street VARCHAR(150)}, \texttt{Ward}/\texttt{District}/\texttt{City VARCHAR(80)}, \texttt{Date\_Of\_Birth DATE}, \texttt{Created\_At DATETIME}, \texttt{Account\_Status VARCHAR(10)} & \texttt{Email} UNIQUE, NOT NULL \\
+2 & \texttt{BUYER} & \texttt{User\_ID} (\texttt{INT}) & \texttt{Membership\_Tier VARCHAR(10)}, \texttt{Reward\_Points INT} (default 0) & \texttt{User\_ID} $\to$ \texttt{USER} (\texttt{CASCADE}) \\
+3 & \texttt{SELLER} & \texttt{User\_ID} (\texttt{INT}) & \texttt{Shop\_Name VARCHAR(100)}, \texttt{Shop\_Description VARCHAR(1000)}, \texttt{Activation\_Date DATE} & \texttt{User\_ID} $\to$ \texttt{USER} (\texttt{CASCADE}); \texttt{Shop\_Name} UNIQUE \\
+4 & \texttt{SHIPPER} & \texttt{User\_ID} (\texttt{INT}) & \texttt{Vehicle\_Type VARCHAR(30)}, \texttt{Service\_Area VARCHAR(100)} & \texttt{User\_ID} $\to$ \texttt{USER} (\texttt{CASCADE}) \\
+5 & \texttt{ADMINISTRATOR} & \texttt{User\_ID} (\texttt{INT}) & \texttt{Security\_Level TINYINT} (default 1) & \texttt{User\_ID} $\to$ \texttt{USER} (\texttt{CASCADE}) \\
+6 & \texttt{SELLER\_PHONE} & (\texttt{User\_ID}, \texttt{Phone\_Number}) & \texttt{User\_ID INT}, \texttt{Phone\_Number VARCHAR(15)} & \texttt{User\_ID} $\to$ \texttt{SELLER} (\texttt{CASCADE}) \\
+7 & \texttt{CATEGORY} & \texttt{Category\_ID} (\texttt{INT AI}) & \texttt{Category\_Name VARCHAR(100)}, \texttt{Description VARCHAR(500)}, \texttt{Parent\_Category\_ID INT} (nullable) & \texttt{Parent\_Category\_ID} $\to$ \texttt{CATEGORY} (recursive; \texttt{RESTRICT}) \\
+8 & \texttt{PRODUCT} & \texttt{Product\_ID} (\texttt{INT AI}) & \texttt{Product\_Name VARCHAR(200)}, \texttt{Unit\_Price DECIMAL(15,0)}, \texttt{Stock\_Quantity INT}, \texttt{Description TEXT}, \texttt{Avg\_Rating DECIMAL(3,2)}, \texttt{Seller\_ID INT}, \texttt{Category\_ID INT} & \texttt{Seller\_ID} $\to$ \texttt{SELLER}; \texttt{Category\_ID} $\to$ \texttt{CATEGORY} (\texttt{RESTRICT}); \texttt{(Seller\_ID, Product\_Name)} UNIQUE \\
+9 & \texttt{PRODUCT\_IMAGE} & (\texttt{Product\_ID}, \texttt{Image\_URL}) & \texttt{Product\_ID INT}, \texttt{Image\_URL VARCHAR(500)} & \texttt{Product\_ID} $\to$ \texttt{PRODUCT} (\texttt{CASCADE}) \\
+10 & \texttt{CART} & \texttt{Cart\_ID} (\texttt{INT AI}) & \texttt{Buyer\_ID INT}, \texttt{Creation\_Date DATETIME}, \texttt{Update\_At DATETIME} & \texttt{Buyer\_ID} $\to$ \texttt{BUYER} (UNIQUE, NOT NULL; 1:1; \texttt{CASCADE}) \\
+11 & \texttt{CONTAINS} & (\texttt{Cart\_ID}, \texttt{Product\_ID}) & \texttt{Cart\_ID INT}, \texttt{Product\_ID INT}, \texttt{Quantity INT} & \texttt{Cart\_ID} $\to$ \texttt{CART}; \texttt{Product\_ID} $\to$ \texttt{PRODUCT} (\texttt{CASCADE}) \\
+12 & \texttt{ORDERS} & \texttt{Order\_ID} (\texttt{INT AI}) & \texttt{Order\_Date DATETIME}, \texttt{Order\_Status VARCHAR(25)}, \texttt{Delivery\_Address VARCHAR(500)}, \texttt{Payment\_Method VARCHAR(20)}, \texttt{Points\_Redeemed INT}, \texttt{Total\_Amount DECIMAL(15,0)}, \texttt{Points\_Earned INT}, \texttt{Buyer\_ID INT}, \texttt{Seller\_ID INT} & \texttt{Buyer\_ID} $\to$ \texttt{BUYER}; \texttt{Seller\_ID} $\to$ \texttt{SELLER} (both NOT NULL; \texttt{RESTRICT}) \\
+13 & \texttt{HAS\_ITEM} & (\texttt{Order\_ID}, \texttt{Product\_ID}) & \texttt{Order\_ID INT}, \texttt{Product\_ID INT}, \texttt{Quantity INT}, \texttt{Unit\_Price DECIMAL(15,0)} & \texttt{Order\_ID} $\to$ \texttt{ORDERS}; \texttt{Product\_ID} $\to$ \texttt{PRODUCT} (\texttt{RESTRICT}) \\
+14 & \texttt{DELIVERY\_TRACKING} & (\texttt{Order\_ID}, \texttt{Tracking\_ID}) & \texttt{Order\_ID INT}, \texttt{Tracking\_ID INT AI}, \texttt{Delivery\_Status VARCHAR(20)}, \texttt{Status\_Timestamp DATETIME}, \texttt{Delivery\_Notes VARCHAR(500)}, \texttt{Shipper\_ID INT} & \texttt{Order\_ID} $\to$ \texttt{ORDERS}; \texttt{Shipper\_ID} $\to$ \texttt{SHIPPER} (NOT NULL; \texttt{RESTRICT}) \\
+15 & \texttt{REVIEW} & (\texttt{Buyer\_ID}, \texttt{Product\_ID}, \texttt{Review\_ID}) & \texttt{Buyer\_ID INT}, \texttt{Product\_ID INT}, \texttt{Review\_ID INT AI}, \texttt{Rating\_Stars TINYINT}, \texttt{Comment\_Text TEXT}, \texttt{Review\_Date DATETIME} & \texttt{Buyer\_ID} $\to$ \texttt{BUYER}; \texttt{Product\_ID} $\to$ \texttt{PRODUCT} (\texttt{RESTRICT}) \\
+16 & \texttt{PROMOTION} & \texttt{Promotion\_ID} (\texttt{INT AI}) & \texttt{Program\_Name VARCHAR(150)}, \texttt{Discount\_Percentage DECIMAL(5,2)}, \texttt{Max\_Discount\_Value DECIMAL(15,0)}, \texttt{Start\_Date DATE}, \texttt{End\_Date DATE} & --- \\
+17 & \texttt{USE\_VOUCHER} & (\texttt{Order\_ID}, \texttt{Promotion\_ID}) & \texttt{Order\_ID INT}, \texttt{Promotion\_ID INT} & \texttt{Order\_ID} $\to$ \texttt{ORDERS}; \texttt{Promotion\_ID} $\to$ \texttt{PROMOTION} (\texttt{RESTRICT}) \\
+18 & \texttt{AUDIT\_LOG} & (\texttt{User\_ID}, \texttt{Audit\_Date}, \texttt{Admin\_ID}) & \texttt{User\_ID INT}, \texttt{Audit\_Date DATETIME}, \texttt{Action VARCHAR(100)}, \texttt{Reason VARCHAR(500)}, \texttt{Admin\_ID INT} & \texttt{User\_ID} $\to$ \texttt{USER}; \texttt{Admin\_ID} $\to$ \texttt{ADMINISTRATOR} (NOT NULL; \texttt{RESTRICT}) \\
+19 & \texttt{INSPECT} & (\texttt{Admin\_ID}, \texttt{Product\_ID}) & \texttt{Admin\_ID INT}, \texttt{Product\_ID INT} & \texttt{Admin\_ID} $\to$ \texttt{ADMINISTRATOR}; \texttt{Product\_ID} $\to$ \texttt{PRODUCT} (\texttt{CASCADE}) \\
+\end{longtable}
+\endgroup
+
+\subsection{Semantic Constraint Enforcement Matrix}
+
+Per Assignment~2 guidelines, constraints expressible in \texttt{CREATE TABLE} are implemented declaratively (PK, FK, \texttt{UNIQUE}, \texttt{NOT NULL}, \texttt{DEFAULT}, and \texttt{CHECK}), while triggers are reserved exclusively for rules requiring cross-table lookups, previous row state (\texttt{OLD}), or cascading derived-attribute recalculations. Table~\ref{tab:data-constraints} summarizes the single-table domain and referential constraints in \path{01_create_tables.sql} (with additional table-level \texttt{CHECK} rules tied directly to Assignment~1 semantic constraints listed in Table~\ref{tab:semantic}).
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.35}
+\begin{longtable}{@{}L{3.8cm} L{4.9cm} L{2.7cm} L{4.0cm}@{}}
+\caption{Declarative data constraints in \texttt{01\_create\_tables.sql}}\label{tab:data-constraints}\\
+\toprule
+\textbf{Table.Column} & \textbf{Rule} & \textbf{Mechanism} & \textbf{DDL Constraint} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{l}{\small\emph{Table~\ref{tab:data-constraints} (continued)}}\\
+\toprule
+\textbf{Table.Column} & \textbf{Rule} & \textbf{Mechanism} & \textbf{DDL Constraint} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\texttt{USER.Email} & Unique, mandatory, valid email format & UNIQUE, NOT NULL, CHECK & \texttt{uq\_users\_email},\newline \texttt{chk\_users\_email} \\
+\texttt{USER.Account\_Status} & One of \texttt{Active}, \texttt{Inactive}, \texttt{Banned} & CHECK (\texttt{IN}) & \texttt{chk\_users\_status} \\
+\texttt{USER.Password},\newline \texttt{First\_Name}, \texttt{Last\_Name} & Hashed length $\ge 32$; non-blank trimmed names & CHECK & \texttt{chk\_users\_pwd},\newline \texttt{chk\_users\_names} \\
+\texttt{BUYER.Membership\_Tier} & One of \texttt{Member}, \texttt{Silver}, \texttt{Gold}, \texttt{Platinum} & CHECK (\texttt{IN}) & \texttt{chk\_buyer\_tier} \\
+\texttt{BUYER.Reward\_Points} & Default 0, non-negative & DEFAULT, CHECK & \texttt{chk\_buyer\_points} \\
+\texttt{SELLER.Shop\_Name} & Unique, non-blank trimmed name & UNIQUE, CHECK & \texttt{uq\_seller\_shop},\newline \texttt{chk\_seller\_shop} \\
+\texttt{ADMINISTRATOR.\newline Security\_Level} & Between 1 and 5 & CHECK (\texttt{BETWEEN}) & \texttt{chk\_admin\_level} \\
+\texttt{SELLER\_PHONE.\newline Phone\_Number} & Valid Vietnam format (\texttt{0...} or \texttt{+84...}) & CHECK (\texttt{REGEXP}) & \texttt{chk\_phone\_format} \\
+\texttt{CATEGORY.\newline Category\_Name} & Non-blank trimmed name & CHECK & \texttt{chk\_category\_name} \\
+\texttt{PRODUCT.Product\_Name},\newline \texttt{Unit\_Price}, \texttt{Stock\_Quantity},\newline \texttt{Avg\_Rating} & Non-blank trimmed name; price $> 0$; stock $\ge 0$; rating $\in [0, 5]$; unique name per seller & UNIQUE, CHECK & \texttt{chk\_product\_name},\newline \texttt{chk\_product\_price},\newline \texttt{chk\_product\_stock},\newline \texttt{chk\_product\_rating},\newline \texttt{uq\_product\_seller\_name} \\
+\texttt{PRODUCT.Seller\_ID},\newline \texttt{Category\_ID} & Mandatory seller and category (\texttt{ON DELETE RESTRICT}) & FK, NOT NULL & \texttt{fk\_product\_seller},\newline \texttt{fk\_product\_category} \\
+\texttt{CART.Buyer\_ID}, \texttt{Update\_At} & Exactly one cart per buyer (1:1); \texttt{Update\_At} $\ge$ \texttt{Creation\_Date} & FK, UNIQUE, CHECK & \texttt{uq\_cart\_buyer},\newline \texttt{fk\_cart\_buyer},\newline \texttt{chk\_cart\_dates} \\
+\texttt{CONTAINS.Quantity} & Quantity $> 0$ & CHECK & \texttt{chk\_contains\_qty} \\
+\texttt{ORDERS.Order\_Status},\newline \texttt{Payment\_Method} & Valid status and payment enums; non-negative totals/points & CHECK & \texttt{chk\_orders\_status},\newline \texttt{chk\_orders\_payment},\newline \texttt{chk\_orders\_redeem},\newline \texttt{chk\_orders\_total},\newline \texttt{chk\_orders\_earned} \\
+\texttt{ORDERS.Buyer\_ID},\newline \texttt{Seller\_ID} & Mandatory buyer and seller (\texttt{ON DELETE RESTRICT}) & FK, NOT NULL & \texttt{fk\_orders\_buyer},\newline \texttt{fk\_orders\_seller} \\
+\texttt{HAS\_ITEM.Quantity},\newline \texttt{Unit\_Price} & Both $> 0$ & CHECK & \texttt{chk\_hasitem\_qty},\newline \texttt{chk\_hasitem\_price} \\
+\texttt{DELIVERY\_TRACKING.\newline Shipper\_ID}, \texttt{Delivery\_Status} & Mandatory shipper; valid tracking status enum & FK, NOT NULL, CHECK & \texttt{fk\_track\_shipper},\newline \texttt{chk\_track\_status} \\
+\texttt{REVIEW.Rating\_Stars} & Between 1 and 5 & CHECK (\texttt{BETWEEN}) & \texttt{chk\_review\_stars} \\
+\texttt{AUDIT\_LOG.Admin\_ID},\newline \texttt{Action} & Mandatory administrator (\texttt{ON DELETE RESTRICT}); non-blank trimmed action & FK, NOT NULL, CHECK & \texttt{fk\_auditlog\_admin},\newline \texttt{chk\_auditlog\_action} \\
+\end{longtable}
+\endgroup
+
+Table~\ref{tab:semantic} maps all ten Assignment~1 semantic constraints to their exact implementation mechanisms in \texttt{01\_create\_tables.sql} and \texttt{sql/parts/02*}.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.35}
+\begin{longtable}{@{}r L{5.7cm} L{3.6cm} L{5.3cm}@{}}
+\caption{Enforcement of the ten Assignment 1 semantic constraints}\label{tab:semantic}\\
+\toprule
+\textbf{No.} & \textbf{Business Rule} & \textbf{Mechanism} & \textbf{Implemented Object} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{l}{\small\emph{Table~\ref{tab:semantic} (continued)}}\\
+\toprule
+\textbf{No.} & \textbf{Business Rule} & \textbf{Mechanism} & \textbf{Implemented Object} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & \textbf{Self-purchase restriction:} \texttt{Buyer\_ID} $\ne$ \texttt{Seller\_ID} on every order & \texttt{CHECK} on \texttt{ORDERS} & \texttt{chk\_orders\_self} (\texttt{01}) \\
+2 & \textbf{Order cancellation eligibility:} Cancel only while status is \texttt{Pending} or \texttt{Processing}; enforce strict status transitions & \texttt{BEFORE UPDATE} trigger on \texttt{ORDERS} & \texttt{trg\_orders\_bu\_validate} (\texttt{02b}) \\
+3 & \textbf{Price and discount bounds:} \texttt{Unit\_Price} $> 0$ (on \texttt{PRODUCT} and \texttt{HAS\_ITEM}); \texttt{Discount\_Percentage} $\in [0, 100]$; \texttt{Max\_Discount\_Value} $\ge 0$ & \texttt{CHECK} on \texttt{PRODUCT}, \texttt{HAS\_ITEM}, \texttt{PROMOTION} & \texttt{chk\_product\_price},\newline \texttt{chk\_hasitem\_price},\newline \texttt{chk\_promo\_pct},\newline \texttt{chk\_promo\_max} (\texttt{01}) \\
+4 & \textbf{Verified review:} Buyer may review only a product from an order marked \texttt{Delivered Successfully} & \texttt{BEFORE INSERT/UPDATE} triggers on \texttt{REVIEW} & \texttt{trg\_review\_bi},\newline \texttt{trg\_review\_bu} via \texttt{sp\_CheckVerifiedReview} (\texttt{02f}) \\
+5 & \textbf{Reward-points redemption:} Points may be redeemed only by an \texttt{Active} buyer with sufficient \texttt{Reward\_Points} balance (and edited only while \texttt{Pending}) & \texttt{BEFORE INSERT/UPDATE} triggers on \texttt{ORDERS} & \texttt{trg\_orders\_bi\_validate},\newline \texttt{trg\_orders\_bu\_validate} (\texttt{02b}) \\
+6 & \textbf{Inventory stock \& seller-match check:} \texttt{HAS\_ITEM.Quantity} $\le$ \texttt{PRODUCT.Stock\_Quantity}, seller ownership match, and \texttt{Pending}-only edits & Triggers on \texttt{HAS\_ITEM} \& \texttt{ORDERS} & \path{trg_hasitem_before_insert/update/delete},\newline \path{trg_hasitem_after_insert/update/delete},\newline \path{trg_orders_after_update_stock} (\texttt{02c}) \\
+7 & \textbf{Promotion timeframe:} \texttt{End\_Date} $\ge$ \texttt{Start\_Date}; applied voucher valid on \texttt{DATE(Order\_Date)} & \texttt{CHECK} on \texttt{PROMOTION}; triggers on \texttt{USE\_VOUCHER} & \texttt{chk\_promo\_dates} (\texttt{01});\newline \texttt{trg\_voucher\_bi}, \texttt{trg\_voucher\_bu}, \texttt{trg\_voucher\_bd} via \texttt{sp\_CheckVoucherUsage} (\texttt{02b}) \\
+8 & \textbf{Delivery timestamp order:} \texttt{Status\_Timestamp} $\ge$ \texttt{Order\_Date} & \texttt{BEFORE INSERT/UPDATE} triggers on \texttt{DELIVERY\_TRACKING} & \texttt{trg\_tracking\_bi\_validate},\newline \texttt{trg\_tracking\_bu\_validate} via \texttt{sp\_CheckTrackingTimestamp} (\texttt{02b}) \\
+9 & \textbf{Promotion code frequency:} Each promotion applied at most once per order & Composite PK on \texttt{USE\_VOUCHER} & \texttt{PRIMARY KEY (Order\_ID, Promotion\_ID)} (\texttt{01}) \\
+10 & \textbf{Registration age limit:} Age at account creation $\ge 15$ years & \texttt{CHECK} on \texttt{USER} & \texttt{chk\_users\_age15} (\texttt{01}) \\
+\end{longtable}
+\endgroup
+
+\textbf{Additional business rules implemented in \texttt{02b\_triggers\_order\_derived.sql}:} Beyond the ten Assignment~1 constraints, the M2 trigger suite enforces: (a) \emph{1:1 Cart Total Participation} via \texttt{trg\_buyer\_ai\_create\_cart}, ensuring every inserted \texttt{BUYER} automatically receives a \texttt{CART}; (b) \emph{Order Lifecycle Integrity}, requiring new orders to start as \texttt{Pending}, forbidding \texttt{Buyer\_ID}, \texttt{Seller\_ID}, and \texttt{Order\_Date} changes, requiring at least one \texttt{HAS\_ITEM} before moving to \texttt{Processing}, and requiring the latest \texttt{DELIVERY\_TRACKING} row to be \texttt{Delivered} before marking an order \texttt{Delivered Successfully}; (c) \emph{Voucher Validity Window} via \texttt{trg\_voucher\_bi}, \texttt{trg\_voucher\_bu} (backed by \texttt{sp\_CheckVoucherUsage}), and \texttt{trg\_voucher\_bd}, restricting voucher mutations to \texttt{Pending} orders whose \texttt{DATE(Order\_Date)} falls within \texttt{[Start\_Date, End\_Date]}; and (d) \emph{Derived-Attribute Consistency}, chaining \texttt{trg\_orders\_bu\_derive} (\texttt{FOLLOWS trg\_orders\_bu\_validate}) and \texttt{sp\_RecalcBuyerPoints} to maintain \texttt{Total\_Amount} $\to$ \texttt{Points\_Earned} $\to$ \texttt{BUYER.Reward\_Points} automatically.
+
+\subsection{Sample Data Strategy}
+
+To satisfy the $\ge 5$ rows per table requirement while respecting foreign keys and active triggers, sample data is split into two sequential part files concatenated into \texttt{sql/03\_insert\_data.sql}:
+
+\begin{enumerate}
+  \item \textbf{Catalog fixtures (\texttt{03a\_catalog\_data.sql}):} Loaded first to populate \texttt{USER}, subclasses (\texttt{BUYER}, \texttt{SELLER}, \texttt{SHIPPER}, \texttt{ADMINISTRATOR}), \texttt{SELLER\_PHONE}, \texttt{CATEGORY}, \texttt{PRODUCT}, \texttt{PRODUCT\_IMAGE}, \texttt{PROMOTION}, \texttt{CART}, \texttt{CONTAINS}, \texttt{AUDIT\_LOG}, and \texttt{INSPECT}. Inserting \texttt{BUYER} rows automatically fires \texttt{trg\_buyer\_ai\_create\_cart} to initialize 1:1 \texttt{CART} records.
+  \item \textbf{Order lifecycles (\texttt{03b\_order\_data.sql}):} Loaded second to populate \texttt{ORDERS}, \texttt{HAS\_ITEM}, \texttt{USE\_VOUCHER}, \texttt{DELIVERY\_TRACKING}, and \texttt{REVIEW}. Historical orders that reach \texttt{Delivered Successfully} are inserted before any order that redeems loyalty points or any \texttt{REVIEW} row, allowing all triggers to remain active during seeding so derived columns (\texttt{Total\_Amount}, \texttt{Points\_Earned}, \texttt{Reward\_Points}, \texttt{Avg\_Rating}) are computed naturally.
+\end{enumerate}
+
+\subsubsection{Catalog Seed Data Design \& Demo Coverage (M5)}
+
+The catalog fixture script \texttt{sql/parts/03a\_catalog\_data.sql} populates all 14 catalog-side tables using realistic Vietnamese marketplace records (Ho Chi Minh City addresses across District~1, District~3, District~7, District~10, Binh Thanh, Phu Nhuan, Tan Binh, Go Vap, and Thu Duc, VND prices, and UTF-8 Vietnamese product and shop descriptions) while deliberately embedding every edge case required by downstream procedures, triggers, and UI demos:
+
+\begin{itemize}
+  \item \textbf{Total \& Overlapping Specialization and Mandatory Participation:} All 22 rows in \texttt{USER} satisfy the $\ge 15$-year registration age constraint (\texttt{chk\_users\_age15}) and belong to at least one subclass. Three accounts demonstrate overlapping roles: Users~7 and~8 are both \texttt{BUYER} and \texttt{SELLER} (enabling self-purchase constraint testing), and User~13 is both \texttt{SHIPPER} and \texttt{BUYER}. Every user has at least one \texttt{AUDIT\_LOG} entry (22 rows), every \texttt{BUYER} (Users~1--8, 13) receives a 1:1 \texttt{CART} via \texttt{trg\_buyer\_ai\_create\_cart} (with an \texttt{INSERT IGNORE} fallback if seeded standalone), every \texttt{PRODUCT} (1--18) has at least one \texttt{PRODUCT\_IMAGE} and one \texttt{INSPECT} record (18 rows), and every \texttt{CATEGORY} (1--9) contains at least one product.
+  \item \textbf{Account-Status \& Authorization Fixtures:} Dedicated buyers span all four target loyalty tiers (Users~1--4 for \texttt{Platinum}, \texttt{Gold}, \texttt{Silver}, and \texttt{Member}) plus \texttt{Inactive} Buyer~5 and \texttt{Banned} Buyer~6 (for testing Constraint~5 point-redemption blocks). Sellers~7--11 are \texttt{Active} storefronts of varying sales volume, while Seller~12 (\emph{Old Books \& Vintage Tech}) is \texttt{Inactive} and owns Products~17--18---allowing tests to verify that \texttt{sp\_InsertProduct} rejects new listings for an inactive seller and that an active \texttt{ADMINISTRATOR} (Users~18--21), but not Seller~12 or \texttt{Inactive} Administrator~22, can maintain Products~17--18.
+  \item \textbf{Three-Level Category Hierarchy \& Targeted Product Scenarios:} Nine categories form a three-level tree (Roots~1--3 $\to$ Level~2: 4--7 $\to$ Level~3: 8--9), so recursive category filtering on Root~1 traverses five nodes (\{1, 4, 5, 8, 9\}). Among the 18 products, Products~1--9 and~12--13 participate in orders/reviews in \texttt{03b\_order\_data.sql} (blocking deletion), Products~10--11 remain unreferenced active catalog items, Product~14 has \texttt{Stock\_Quantity = 0} (testing in-stock filtering and stock-shortage errors), and Products~15--16 are reserved with zero order/review history (Product~15 is intentionally placed in \texttt{CONTAINS}, \texttt{PRODUCT\_IMAGE}, and \texttt{INSPECT} to demonstrate atomic multi-table deletion).
+  \item \textbf{Promotion Windows \& Caps:} Seven promotions cover active capped vouchers (Promotions~1--4 for 2025--2026), expired vouchers (Promotions~5--6 from 2024 and Nov~2025, valid on historical 2024 Order~1020 but rejected on 2026 orders), and a future voucher (Promotion~7 for 2027).
+\end{itemize}
+
+\subsubsection{Final 19-Table Row-Count Verification}
+
+After merging \path{03a_catalog_data.sql} (M5) and \path{03b_order_data.sql} (M14) into \path{sql/03_insert_data.sql}, every table contains between 5 and 22 rows (242 rows in total), satisfying the Assignment~2 minimum of at least 5 meaningful rows per table (Table~\ref{tab:row-counts}).
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}r L{3.5cm} c r L{8.8cm}@{}}
+\caption{Final 19-table row counts after seeding \texttt{sql/03\_insert\_data.sql} (M5 + M14)}\label{tab:row-counts}\\
+\toprule
+\textbf{No.} & \textbf{Table} & \textbf{Part} & \textbf{Rows} & \textbf{Key Seeded Scenarios} \\
+\midrule
+\endfirsthead
+\multicolumn{5}{l}{\small\emph{Table~\ref{tab:row-counts} (continued)}}\\
+\toprule
+\textbf{No.} & \textbf{Table} & \textbf{Part} & \textbf{Rows} & \textbf{Key Seeded Scenarios} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & \texttt{USER} & \texttt{03a} & 22 & Active, Inactive (5, 12, 22), Banned (6); 3 multi-role users \\
+2 & \texttt{BUYER} & \texttt{03a} & 9 & Users 1--8, 13; tiers refreshed via \texttt{fn\_CalculateBuyerTier} in \texttt{03b} \\
+3 & \texttt{SELLER} & \texttt{03a} & 6 & Users 7--11 Active (varied revenue), User 12 Inactive \\
+4 & \texttt{SHIPPER} & \texttt{03a} & 5 & Users 13--17 (Motorbike, Van, Truck across HCMC) \\
+5 & \texttt{ADMINISTRATOR} & \texttt{03a} & 5 & Users 18--21 Active (Levels 2--5), User 22 Inactive (Level 1) \\
+6 & \texttt{SELLER\_PHONE} & \texttt{03a} & 8 & Multi-phone sellers (7, 9); \texttt{0...} and \texttt{+84...} formats \\
+7 & \texttt{CATEGORY} & \texttt{03a} & 9 & 3-level tree (Roots 1--3; Level 2: 4--7; Level 3: 8--9) \\
+8 & \texttt{PRODUCT} & \texttt{03a} & 18 & Ordered (1--9, 12--13), Unordered active (10--11), Stock-0 (14), Deletable (15--16), Inactive-seller (17--18) \\
+9 & \texttt{PRODUCT\_IMAGE} & \texttt{03a} & 22 & $\ge 1$ image per product (2 images on flagship items 1, 2, 5, 8) \\
+10 & \texttt{PROMOTION} & \texttt{03a} & 7 & 4 active (capped), 2 expired (2024/2025), 1 future (2027) \\
+11 & \texttt{CART} & \texttt{03a} & 9 & 1:1 cart per buyer (auto-created by \texttt{trg\_buyer\_ai\_create\_cart}) \\
+12 & \texttt{CONTAINS} & \texttt{03a} & 10 & Active cart lines including deletable Products 15 \& 16 \\
+13 & \texttt{AUDIT\_LOG} & \texttt{03a} & 22 & 1 audit record per \texttt{USER} (KYC, approvals, suspensions, bans) \\
+14 & \texttt{INSPECT} & \texttt{03a} & 18 & 1 inspection record per \texttt{PRODUCT} (mandatory participation) \\
+15 & \texttt{ORDERS} & \texttt{03b} & 20 & IDs 1001--1020 across 2024 \& 2026; all 5 statuses; points redemption (1015) \\
+16 & \texttt{HAS\_ITEM} & \texttt{03b} & 22 & Single- and multi-item orders triggering stock \& total updates \\
+17 & \texttt{USE\_VOUCHER} & \texttt{03b} & 7 & Active capped vouchers (2026) and historical Promo 5 on Order 1020 (2024) \\
+18 & \texttt{DELIVERY\_TRACKING} & \texttt{03b} & 17 & 16 \texttt{Delivered} milestones + 1 \texttt{In Transit} (Order 1017) \\
+19 & \texttt{REVIEW} & \texttt{03b} & 6 & Verified reviews on delivered items (updating \texttt{PRODUCT.Avg\_Rating}) \\
+\midrule
+\multicolumn{3}{r}{\textbf{Total (all 19 tables $\ge 5$ rows)}} & \textbf{242} & \textbf{Minimum table count = 5 (\texttt{SHIPPER}, \texttt{ADMINISTRATOR})} \\
+\end{longtable}
+\endgroup
+
+%==============================================================
+\section{Data-Modification Stored Procedures}
+%==============================================================
+
+To satisfy Requirement~2.1, all write operations on the \texttt{PRODUCT} table are encapsulated in three stored procedures implemented in \texttt{sql/parts/02a\_product\_crud.sql} (M4): \texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, and \texttt{sp\_DeleteProduct}. Across all three routines, the following architectural principles are enforced uniformly:
+
+\begin{itemize}
+  \item \textbf{Explicit Authorization (\texttt{p\_RequesterID}):} Every procedure requires the acting user's \texttt{User\_ID} (supplied by the Flask navbar switcher). The requester must exist in \texttt{USER}, have \texttt{Account\_Status = 'Active'}, and either be the owning \texttt{Seller\_ID} or exist in \texttt{ADMINISTRATOR}.
+  \item \textbf{Specific, Verbatim Error Reporting:} Every validation failure raises \texttt{SIGNAL SQLSTATE '45000'} with an actionable message including the offending value or character length. Dynamic messages are wrapped with \texttt{LEFT(CONCAT(...), 128)} to stay safely within MySQL's 128-character \texttt{MESSAGE\_TEXT} limit.
+  \item \textbf{Defensive Input Sizing \& Normalization:} String inputs (\texttt{p\_ProductName}, \texttt{p\_ImageURL}) are declared as \texttt{TEXT} rather than \texttt{VARCHAR(200)}/\texttt{VARCHAR(500)} so overly long inputs enter the procedure body and trigger a descriptive \texttt{SIGNAL} error instead of failing beforehand with a generic MySQL truncation error. Leading/trailing whitespace is stripped via \texttt{TRIM()}, and empty optional strings (\texttt{p\_Description}, \texttt{p\_ImageURL}) are normalized to \texttt{NULL} via \texttt{NULLIF()}.
+  \item \textbf{Transactional Atomicity:} Multi-table writes (\texttt{PRODUCT} + \texttt{PRODUCT\_IMAGE} on insert; \texttt{CONTAINS} + \texttt{PRODUCT\_IMAGE} + \texttt{INSPECT} + \texttt{PRODUCT}, plus \texttt{AUDIT\_LOG} when deleted by an administrator, on delete) execute inside an explicit \texttt{START TRANSACTION ... COMMIT} block guarded by an \texttt{EXIT HANDLER FOR SQLEXCEPTION} that performs \texttt{ROLLBACK; RESIGNAL;}.
+\end{itemize}
+
+\subsection{sp\_InsertProduct}
+\label{subsec:sp-insert-product}
+
+The procedure \texttt{sp\_InsertProduct} validates authorization, business rules, and data integrity before inserting a new listing into \texttt{PRODUCT} (defaulting \texttt{Avg\_Rating = 0.00}) and optionally inserting an initial image row into \texttt{PRODUCT\_IMAGE} within one atomic transaction. Its signature is summarized in Table~\ref{tab:sp-insert-params}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parameters of \texttt{sp\_InsertProduct}}
+\label{tab:sp-insert-params}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}l l l Y@{}}
+\toprule
+\textbf{Parameter} & \textbf{Mode} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\texttt{p\_RequesterID} & \texttt{IN} & \texttt{INT} & Acting user ID; must be Active and either \texttt{p\_SellerID} or an Admin. \\
+\texttt{p\_SellerID} & \texttt{IN} & \texttt{INT} & Target storefront owner; must exist in \texttt{SELLER} with \texttt{Account\_Status = 'Active'}. \\
+\texttt{p\_CategoryID} & \texttt{IN} & \texttt{INT} & Target category; must exist in \texttt{CATEGORY}. \\
+\texttt{p\_ProductName} & \texttt{IN} & \texttt{TEXT} & Product title; trimmed length 1--200 characters, unique per seller. \\
+\texttt{p\_UnitPrice} & \texttt{IN} & \texttt{DECIMAL(15,0)} & Listing price in VND; must be strictly greater than 0. \\
+\texttt{p\_StockQuantity} & \texttt{IN} & \texttt{INT} & Initial available inventory; must be $\ge 0$. \\
+\texttt{p\_Description} & \texttt{IN} & \texttt{TEXT} & Optional description; blank values normalized to \texttt{NULL}. \\
+\texttt{p\_ImageURL} & \texttt{IN} & \texttt{TEXT} & Optional initial image URL ($\le 500$ trimmed chars); inserted into \texttt{PRODUCT\_IMAGE} when non-blank. \\
+\texttt{p\_NewProductID} & \texttt{OUT} & \texttt{INT} & Populated with \texttt{LAST\_INSERT\_ID()} on success (also returned via \texttt{SELECT p\_NewProductID AS Product\_ID}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:sp-insert-validation} details the ordered validation rules and the exact \texttt{SIGNAL SQLSTATE '45000'} messages raised on failure.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Validation rules and \texttt{SIGNAL SQLSTATE '45000'} messages in \texttt{sp\_InsertProduct}}
+\label{tab:sp-insert-validation}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}r L{3.6cm} Y L{1.4cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Validation Condition} & \textbf{Exact \texttt{MESSAGE\_TEXT} Raised} & \textbf{Test IDs} \\
+\midrule
+1 & \texttt{p\_RequesterID IS NULL} & \texttt{Unauthorized: Acting user (RequesterID) is required.} & M4-03 \\
+2 & Requester missing or \texttt{Account\_Status <> 'Active'} & \texttt{Unauthorized: Only the active owning seller or an active administrator can create a product.} & M4-04 \\
+3 & \texttt{p\_SellerID} missing, not in \texttt{SELLER}, or not \texttt{Active} & \texttt{Seller\_ID does not exist or seller account is not Active (received <val>).} & M4-06 \\
+4 & \texttt{p\_RequesterID <> p\_SellerID} and requester is not Admin & \texttt{Unauthorized: Only the active owning seller or an active administrator can create a product.} & M4-05 \\
+5 & \texttt{p\_CategoryID} is \texttt{NULL} or absent from \texttt{CATEGORY} & \texttt{Category\_ID does not exist (received <val>).} & M4-07 \\
+6 & \texttt{p\_ProductName} is \texttt{NULL} or trimmed length $= 0$ & \texttt{Product\_Name cannot be empty.} & M4-08 \\
+7 & Trimmed \texttt{Product\_Name} length $> 200$ & \texttt{Product\_Name must not exceed 200 characters (received <len>).} & M4-09 \\
+8 & Duplicate \texttt{(Seller\_ID, Product\_Name)} exists & \texttt{Product\_Name already exists for this seller (duplicate listing).} & M4-10 \\
+9 & \texttt{p\_UnitPrice IS NULL OR p\_UnitPrice <= 0} & \texttt{Unit\_Price must be greater than 0 VND (received <val>).} & M4-11 \\
+10 & \texttt{p\_StockQuantity IS NULL OR p\_StockQuantity < 0} & \texttt{Stock\_Quantity cannot be negative (received <val>).} & M4-12 \\
+11 & Trimmed \texttt{p\_ImageURL} length $> 500$ & \texttt{Image\_URL must not exceed 500 characters (received <len>).} & M4-13 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Once all checks succeed, \texttt{sp\_InsertProduct} inserts into \texttt{PRODUCT} and, when \texttt{v\_CleanImageURL IS NOT NULL}, into \texttt{PRODUCT\_IMAGE} inside a single atomic transaction (Listing~\ref{lst:sp-insert-atomic}).
+
+\begin{lstlisting}[caption={Atomic multi-table insert block in \texttt{sp\_InsertProduct} (M4).}, label={lst:sp-insert-atomic}]
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+    INSERT INTO PRODUCT (
+      Product_Name, Unit_Price, Stock_Quantity, Description,
+      Seller_ID, Category_ID
+    ) VALUES (
+      v_CleanName, p_UnitPrice, p_StockQuantity, v_CleanDesc,
+      p_SellerID, p_CategoryID
+    );
+
+    SET p_NewProductID = LAST_INSERT_ID();
+
+    IF v_CleanImageURL IS NOT NULL THEN
+      INSERT INTO PRODUCT_IMAGE (Product_ID, Image_URL)
+      VALUES (p_NewProductID, v_CleanImageURL);
+    END IF;
+  COMMIT;
+END;
+SELECT p_NewProductID AS Product_ID;
+\end{lstlisting}
+
+\textbf{Verification Summary (M4-01--M4-13):} In \texttt{tests/test\_hieu\_m4\_m5\_m17.sql}, two positive tests verify creation by an active owning seller with an image URL (M4-01, inserting both \texttt{PRODUCT} and \texttt{PRODUCT\_IMAGE}) and creation by Active Administrator~18 for Seller~8 with a blank image URL (M4-02, inserting only \texttt{PRODUCT} and normalizing description/image to \texttt{NULL}). Eleven negative tests (M4-03--M4-13) confirm that each invalid case in Table~\ref{tab:sp-insert-validation} is rejected with its specific \texttt{SQLSTATE '45000'} message.
+
+\subsection{sp\_UpdateProduct}
+\label{subsec:sp-update-product}
+
+The procedure \texttt{sp\_UpdateProduct} modifies an existing listing's mutable attributes while preserving ownership integrity. By design, \texttt{Seller\_ID} is intentionally omitted from the parameter list so a product can never be transferred to another storefront. Because \texttt{Stock\_Quantity} models immediately available stock (deducted directly on \texttt{HAS\_ITEM} insert by Trigger~2.2.1), any non-negative integer ($\ge 0$) is valid without a redundant reserved-stock check. Table~\ref{tab:sp-update-params} lists its parameters.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parameters of \texttt{sp\_UpdateProduct}}
+\label{tab:sp-update-params}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}l l l Y@{}}
+\toprule
+\textbf{Parameter} & \textbf{Mode} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\texttt{p\_RequesterID} & \texttt{IN} & \texttt{INT} & Acting user ID; must be Active and either the owning seller or an Admin. \\
+\texttt{p\_ProductID} & \texttt{IN} & \texttt{INT} & Target product ID; must exist in \texttt{PRODUCT}. \\
+\texttt{p\_CategoryID} & \texttt{IN} & \texttt{INT} & Updated category ID; must exist in \texttt{CATEGORY}. \\
+\texttt{p\_ProductName} & \texttt{IN} & \texttt{TEXT} & Updated name (1--200 trimmed chars, unique per owning seller excluding \texttt{p\_ProductID}). \\
+\texttt{p\_UnitPrice} & \texttt{IN} & \texttt{DECIMAL(15,0)} & Updated unit price in VND ($> 0$). \\
+\texttt{p\_StockQuantity} & \texttt{IN} & \texttt{INT} & Updated available stock ($\ge 0$; setting to 0 discontinues ordering). \\
+\texttt{p\_Description} & \texttt{IN} & \texttt{TEXT} & Optional updated description; blank values normalized to \texttt{NULL}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:sp-update-validation} summarizes the ordered validation checks and error messages in \texttt{sp\_UpdateProduct}. Notice that an active administrator can update listings belonging to an \texttt{Inactive} seller (e.g., setting Product~17's stock to 0 for Seller~12), whereas the inactive seller itself is rejected because \texttt{v\_RequesterStatus <> 'Active'}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Validation rules and \texttt{SIGNAL SQLSTATE '45000'} messages in \texttt{sp\_UpdateProduct}}
+\label{tab:sp-update-validation}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}r L{3.8cm} Y L{1.4cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Validation Condition} & \textbf{Exact \texttt{MESSAGE\_TEXT} Raised} & \textbf{Test IDs} \\
+\midrule
+1 & \texttt{p\_ProductID} is \texttt{NULL} or absent from \texttt{PRODUCT} & \texttt{Product\_ID does not exist (received <val>).} & M4-18 \\
+2 & \texttt{p\_RequesterID IS NULL} & \texttt{Unauthorized: Acting user (RequesterID) is required.} & --- \\
+3 & Requester not \texttt{Active}, or neither owning seller nor Admin & \texttt{Unauthorized: Only the active owning seller or an active administrator can update this product.} & M4-16, M4-17 \\
+4 & \texttt{p\_CategoryID} is \texttt{NULL} or absent from \texttt{CATEGORY} & \texttt{Category\_ID does not exist (received <val>).} & --- \\
+5 & \texttt{p\_ProductName} empty or $> 200$ trimmed chars & \texttt{Product\_Name cannot be empty.} / \texttt{Product\_Name must not exceed 200 characters (received <len>).} & --- \\
+6 & Another product of the same seller shares \texttt{Product\_Name} & \texttt{Product\_Name already exists for this seller (duplicate listing).} & --- \\
+7 & \texttt{p\_UnitPrice <= 0} or \texttt{p\_StockQuantity < 0} & \texttt{Unit\_Price must be greater than 0 VND (received <val>).} / \texttt{Stock\_Quantity cannot be negative (received <val>).} & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+On success, the procedure updates the row in \texttt{PRODUCT} (leaving \texttt{Seller\_ID} and \texttt{Avg\_Rating} untouched) and returns \texttt{SELECT p\_ProductID AS Product\_ID;}.
+
+\textbf{Verification Summary (M4-14--M4-18):} Automated checks confirm that owning Seller~7 can update its product while preserving \texttt{Seller\_ID} (M4-14), Active Admin~18 can discontinue Inactive Seller~12's Product~17 by setting \texttt{Stock\_Quantity = 0} (M4-15), while Inactive Seller~12 (M4-16), non-owning Seller~8 (M4-17), and a non-existent \texttt{Product\_ID} (M4-18) are all rejected.
+
+\subsection{sp\_DeleteProduct}
+\label{subsec:sp-delete-product}
+
+The procedure \texttt{sp\_DeleteProduct(IN p\_RequesterID INT, IN p\_ProductID INT)} implements a guarded deletion policy that balances catalog hygiene against transactional auditability.
+
+\textbf{Why Deletion Is Needed and When It Is Blocked:} Sellers and administrators need a safe mechanism to remove mistakenly created listings, duplicate drafts, or discontinued items that have never been ordered or reviewed, preventing stale clutter from polluting search results and shopping carts. However, once a product appears in any \texttt{HAS\_ITEM} row (historical order receipt) or \texttt{REVIEW} row (verified customer feedback), deleting the product would corrupt financial history, seller revenue analytics, and buyer review trails. Therefore, \texttt{sp\_DeleteProduct} strictly blocks deletion whenever \texttt{HAS\_ITEM} or \texttt{REVIEW} references \texttt{p\_ProductID}, instructing the user to set \texttt{Stock\_Quantity = 0} instead to discontinue the listing cleanly.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Validation rules and \texttt{SIGNAL SQLSTATE '45000'} messages in \texttt{sp\_DeleteProduct}}
+\label{tab:sp-delete-validation}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}r L{3.6cm} Y L{1.4cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Validation Condition} & \textbf{Exact \texttt{MESSAGE\_TEXT} Raised} & \textbf{Test IDs} \\
+\midrule
+1 & \texttt{p\_ProductID} is \texttt{NULL} or absent from \texttt{PRODUCT} & \texttt{Product\_ID does not exist (received <val>).} & --- \\
+2 & \texttt{p\_RequesterID IS NULL} & \texttt{Unauthorized: Acting user (RequesterID) is required.} & --- \\
+3 & Requester not \texttt{Active}, or neither owning seller nor Admin & \texttt{Unauthorized: Only the active owning seller or an active administrator can delete this product.} & M4-20 \\
+4 & \texttt{EXISTS (SELECT 1 FROM HAS\_ITEM WHERE Product\_ID = p\_ProductID)} & \texttt{Cannot delete product referenced by existing orders. Set Stock\_Quantity to 0 to discontinue it instead.} & M4-21 \\
+5 & \texttt{EXISTS (SELECT 1 FROM REVIEW WHERE Product\_ID = p\_ProductID)} & \texttt{Cannot delete product referenced by customer reviews. Set Stock\_Quantity to 0 to discontinue it instead.} & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+When no orders or reviews reference the product, \texttt{sp\_DeleteProduct} explicitly removes transient dependent records---\texttt{CONTAINS} (unpurchased cart lines), \texttt{PRODUCT\_IMAGE} (gallery URLs), and \texttt{INSPECT} (attribute-less inspection links)---before deleting the \texttt{PRODUCT} row inside an atomic transaction (Listing~\ref{lst:sp-delete-atomic}). When the deletion is performed by an administrator (\texttt{v\_IsAdmin = 1}), the same transaction also records a \texttt{'Delete Product'} entry in \texttt{AUDIT\_LOG} targeting the owning seller (\texttt{v\_OwnerSellerID}) with the deleted product's ID and name. Performing these operations explicitly inside one transaction documents the exact cleanup scope and guarantees all-or-nothing rollback on any unexpected error.
+
+\begin{lstlisting}[caption={Atomic multi-table cleanup and admin audit logging in \texttt{sp\_DeleteProduct} (M4).}, label={lst:sp-delete-atomic}]
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+    DELETE FROM CONTAINS      WHERE Product_ID = p_ProductID;
+    DELETE FROM PRODUCT_IMAGE WHERE Product_ID = p_ProductID;
+    DELETE FROM INSPECT       WHERE Product_ID = p_ProductID;
+    DELETE FROM PRODUCT       WHERE Product_ID = p_ProductID;
+    IF v_IsAdmin = 1 THEN
+      INSERT IGNORE INTO AUDIT_LOG (User_ID, Audit_Date, Action, Reason, Admin_ID)
+      VALUES (
+        v_OwnerSellerID,
+        CURRENT_TIMESTAMP,
+        'Delete Product',
+        LEFT(CONCAT('Deleted Product #', p_ProductID, ' (', v_ProductName, ')'), 500),
+        p_RequesterID
+      );
+    END IF;
+  COMMIT;
+END;
+SELECT p_ProductID AS Deleted_Product_ID;
+\end{lstlisting}
+
+\textbf{Verification Summary (M4-19--M4-21):} Test M4-19 creates a product with rows in \texttt{PRODUCT\_IMAGE}, \texttt{CONTAINS}, and \texttt{INSPECT}, invokes \texttt{sp\_DeleteProduct(11, v\_p3)}, and asserts that zero rows remain across all four tables. Test M4-20 confirms that non-owning Seller~8 cannot delete Seller~7's listing, and Test M4-21 (as well as \texttt{sp\_DemoValidationFailures} in \texttt{04\_demo\_test\_cases.sql} on Product~1) confirms that products referenced by \texttt{HAS\_ITEM} are blocked with the discontinue guidance message.
+
+%==============================================================
+\section{Database Triggers \& Derived Attribute Maintenance}
+
+To guarantee data consistency independently of the application layer, business rules spanning multiple tables and derived column updates are enforced inside MySQL using triggers, modular helper functions (\texttt{READS SQL DATA}), and internal procedures.
+
+% ---------------------------------------------------------------------
+\subsection{Mandatory 1:1 Cart Initialization (\texttt{trg\_buyer\_ai\_create\_cart})}
+% ---------------------------------------------------------------------
+
+In the conceptual EERD, \texttt{BUYER} participates totally in the \texttt{Owns} relationship with \texttt{CART} (every buyer owns exactly one shopping cart). While the \texttt{UNIQUE (Buyer\_ID)} constraint on \texttt{CART} enforces the upper bound (\emph{at most one} cart per buyer), declarative DDL alone cannot enforce the lower bound (\emph{at least one} cart).
+
+To satisfy total participation automatically upon account registration, an \texttt{AFTER INSERT} trigger on \texttt{BUYER} inserts a corresponding \texttt{CART} row within the same atomic transaction:
+
+\begin{lstlisting}[caption={Automatic shopping cart initialization upon buyer registration (M2).}, label={lst:trg-buyer-cart}]
+CREATE TRIGGER trg_buyer_ai_create_cart
+AFTER INSERT ON BUYER
+FOR EACH ROW
+BEGIN
+  INSERT INTO CART (Buyer_ID) VALUES (NEW.User_ID);
+END;
+\end{lstlisting}
+
+Because \texttt{CART.Creation\_Date} and \texttt{CART.Update\_At} default to \texttt{CURRENT\_TIMESTAMP}, every newly registered buyer immediately possesses a valid, empty cart without requiring application-level orchestration.
+
+% ---------------------------------------------------------------------
+\subsection{Order Derived-Attribute Chain \& Lifecycle Rules}
+% ---------------------------------------------------------------------
+
+The \texttt{ORDERS} and \texttt{BUYER} tables maintain three stored derived columns---\texttt{ORDERS.Total\_Amount}, \texttt{ORDERS.Points\_Earned}, and \texttt{BUYER.Reward\_Points}---alongside multi-table semantic constraints covering order state transitions, loyalty point redemption, voucher validity, and shipment timestamps.
+
+\subsubsection{Modular Helper Routines}
+To avoid duplicating aggregation formulas across \texttt{INSERT}, \texttt{UPDATE}, and \texttt{DELETE} triggers, three modular routines compute the derived quantities:
+\begin{itemize}
+  \item \texttt{fn\_OrderSubtotal(p\_OrderID)} (\texttt{READS SQL DATA}): Computes the gross item subtotal $\sum (\text{Quantity} \times \text{Unit\_Price})$ across all rows in \texttt{HAS\_ITEM} belonging to \texttt{p\_OrderID}, returning $0$ via \texttt{COALESCE} when an order has no line items yet.
+  \item \texttt{fn\_OrderVoucherDiscount(p\_OrderID)} (\texttt{READS SQL DATA}): Evaluates each applied voucher in \texttt{USE\_VOUCHER} joined with \texttt{PROMOTION} as
+  \[
+    d_i = \min\!\left(\left\lfloor \frac{\text{Subtotal} \times \text{Discount\_Percentage}_i}{100} \right\rfloor,\; \text{Max\_Discount\_Value}_i\right),
+  \]
+  sums all voucher discounts on the order, and caps the total discount at \texttt{Subtotal} via \texttt{LEAST(v\_disc, v\_sub)} so discounts never produce a negative total.
+  \item \texttt{sp\_RecalcBuyerPoints(p\_BuyerID)}: Recomputes \texttt{BUYER.Reward\_Points} from scratch across the buyer's complete order history:
+  \[
+    \text{Reward\_Points} = \sum_{\text{status}=\text{'Delivered Successfully'}} \text{Points\_Earned} \;-\; \sum_{\text{status}\neq\text{'Cancelled'}} \text{Points\_Redeemed}.
+  \]
+  Cancelling a \texttt{Pending} or \texttt{Processing} order automatically refunds any redeemed points, and if a recalculation would yield a negative balance, the procedure aborts the transaction with \texttt{SIGNAL SQLSTATE '45000'}.
+\end{itemize}
+
+\subsubsection{Multi-Stage Trigger Execution Pipeline}
+Because \texttt{Points\_Earned} depends on \texttt{Total\_Amount} and \texttt{BUYER.Reward\_Points} depends on both \texttt{Points\_Earned} and \texttt{Points\_Redeemed}, the triggers are ordered explicitly using MySQL's \texttt{FOLLOWS} clause and parent-row touch propagation:
+
+\begin{enumerate}
+  \item \textbf{Child Table Propagation (\texttt{HAS\_ITEM} and \texttt{USE\_VOUCHER}):} Six \texttt{AFTER INSERT/UPDATE/DELETE} triggers (\path{trg_hasitem_ai_total}, \path{trg_hasitem_au_total}, \path{trg_hasitem_ad_total}, \path{trg_voucher_ai_total}, \path{trg_voucher_au_total}, and \path{trg_voucher_ad_total}) execute a no-op touch (\texttt{UPDATE ORDERS SET Total\_Amount = Total\_Amount WHERE Order\_ID = ...}) whenever line items or vouchers change. Additionally, \path{trg_voucher_bi} and \path{trg_voucher_bu} invoke \path{sp_CheckVoucherUsage} (validating that the order is \texttt{'Pending'} and \texttt{DATE(Order\_Date)} falls within \texttt{[Start\_Date, End\_Date]}, while also guarding the original order on reassignment), and \path{trg_voucher_bd} restricts voucher removal to \texttt{'Pending'} orders (Semantic Constraint~7).
+  \item \textbf{Pre-Update Validation (\texttt{trg\_orders\_bi\_validate} \& \texttt{trg\_orders\_bu\_validate}):}
+  \begin{itemize}
+    \item \emph{Initialization:} On \texttt{INSERT}, \texttt{trg\_orders\_bi\_validate} enforces that every new order starts in \texttt{'Pending'}, initializes \texttt{Total\_Amount = 0} and \texttt{Points\_Earned = 0}, and verifies that any initial \texttt{Points\_Redeemed} is requested by an \texttt{'Active'} buyer (Semantic Constraint~5) with sufficient \texttt{Reward\_Points}.
+    \item \emph{Lifecycle State Machine (Semantic Constraint~2):} On \texttt{UPDATE}, \texttt{trg\_orders\_bu\_validate} locks \texttt{Buyer\_ID}, \texttt{Seller\_ID}, and \texttt{Order\_Date} as immutable and permits only valid forward transitions:
+    \[
+      \texttt{Pending} \longrightarrow \texttt{Processing} \longrightarrow \texttt{In Transit} \longrightarrow \texttt{Delivered Successfully},
+    \]
+    while permitting \texttt{Cancelled} strictly from \texttt{Pending} or \texttt{Processing}. Moving to \texttt{Processing} requires at least one row in \texttt{HAS\_ITEM}, and moving to \texttt{Delivered Successfully} requires the latest \texttt{DELIVERY\_TRACKING} entry for that order to have \texttt{Delivery\_Status = 'Delivered'}.
+    \item \emph{Point Redemption Lock:} Changes to \texttt{Points\_Redeemed} are permitted only while \texttt{Order\_Status = 'Pending'}, and only if the buyer's account is \texttt{'Active'} with adequate points. All error messages are wrapped in \texttt{LEFT(CONCAT(...), 128)} to respect MySQL's 128-character \texttt{MESSAGE\_TEXT} limit.
+  \end{itemize}
+  \item \textbf{Ordered Derived Computation (\texttt{trg\_orders\_bu\_derive}):} Declared with \texttt{BEFORE UPDATE ON ORDERS FOR EACH ROW FOLLOWS trg\_orders\_bu\_validate}, this trigger runs only after all validation checks succeed. It computes:
+  \[
+    \begin{aligned}
+      \texttt{NEW.Total\_Amount} = \max\Bigl(0,\;& \texttt{fn\_OrderSubtotal} - \texttt{fn\_OrderVoucherDiscount} \\
+      &- \texttt{NEW.Points\_Redeemed} \times 100\Bigr),
+    \end{aligned}
+  \]
+  and then sets \texttt{NEW.Points\_Earned = FLOOR(NEW.Total\_Amount / 10000)} when \texttt{NEW.Order\_Status = 'Delivered Successfully'} (1~point per 10,000~VND), or $0$ otherwise.
+  \item \textbf{Buyer Balance Synchronization:} The three triggers \path{trg_orders_ai_points}, \path{trg_orders_au_points}, and \path{trg_orders_ad_points} (\texttt{AFTER INSERT}, \texttt{AFTER UPDATE}, and \texttt{AFTER DELETE} on \texttt{ORDERS}) invoke \path{sp_RecalcBuyerPoints}, keeping \texttt{BUYER.Reward\_Points} synchronized across order creation, status updates, cancellations, and deletions of empty draft orders.
+\end{enumerate}
+
+\begin{lstlisting}[caption={Ordered BEFORE UPDATE derivation trigger on ORDERS (M2).}, label={lst:trg-orders-derive}]
+CREATE TRIGGER trg_orders_bu_derive
+BEFORE UPDATE ON ORDERS
+FOR EACH ROW FOLLOWS trg_orders_bu_validate
+BEGIN
+  DECLARE v_sub  DECIMAL(15,0);
+  DECLARE v_disc DECIMAL(15,0);
+
+  -- 1) Total_Amount = MAX(0, subtotal - voucher discounts - Points_Redeemed * 100)
+  SET v_sub  = fn_OrderSubtotal(NEW.Order_ID);
+  SET v_disc = fn_OrderVoucherDiscount(NEW.Order_ID);
+  SET NEW.Total_Amount = GREATEST(0, v_sub - v_disc - NEW.Points_Redeemed * 100);
+
+  -- 2) Points_Earned depends on Total_Amount (1 pt / 10,000 VND) when Delivered
+  SET NEW.Points_Earned = IF(NEW.Order_Status = 'Delivered Successfully',
+                             FLOOR(NEW.Total_Amount / 10000), 0);
+END;
+\end{lstlisting}
+
+\subsubsection{Delivery Timestamp Integrity (\texttt{sp\_CheckTrackingTimestamp})}
+To enforce Semantic Constraint~8 (\texttt{Status\_Timestamp >= Order\_Date}), both \texttt{trg\_tracking\_bi\_validate} (\texttt{BEFORE INSERT ON DELIVERY\_TRACKING}) and \texttt{trg\_tracking\_bu\_validate} (\texttt{BEFORE UPDATE ON DELIVERY\_TRACKING}) delegate to the shared procedure \texttt{sp\_CheckTrackingTimestamp(Order\_ID, Status\_Timestamp)}, which queries \texttt{ORDERS.Order\_Date} and raises \texttt{SQLSTATE '45000'} if a shipper logs a tracking milestone earlier than the order's creation timestamp.
+
+Table~\ref{tab:order-derived-matrix} consolidates all 18 triggers implemented in \path{02b_triggers_order_derived.sql} by table, DML event, and enforced behavior.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{DML event and behavior summary for all 18 triggers in \texttt{02b\_triggers\_order\_derived.sql} (M2)}
+\label{tab:order-derived-matrix}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{}L{4.0cm} L{3.2cm} Y@{}}
+\toprule
+\textbf{Trigger Name(s)} & \textbf{DML Event} & \textbf{Validation / Derived-Attribute Behavior} \\
+\midrule
+\path{trg_buyer_ai_create_cart} & \texttt{AFTER INSERT ON BUYER} & Auto-creates 1:1 \texttt{CART} row for every newly inserted buyer. \\
+\path{trg_orders_bi_validate} & \texttt{BEFORE INSERT ON ORDERS} & Requires initial status \texttt{'Pending'}, validates \texttt{Active} buyer and sufficient \texttt{Reward\_Points} for \texttt{Points\_Redeemed}, and initializes \texttt{Total\_Amount = 0}, \texttt{Points\_Earned = 0}. \\
+\path{trg_orders_bu_validate} & \texttt{BEFORE UPDATE ON ORDERS} & Locks \texttt{Buyer\_ID}, \texttt{Seller\_ID}, and \texttt{Order\_Date}; enforces forward state machine, \texttt{Pending}/\texttt{Processing}-only cancellation, $\ge 1$ \texttt{HAS\_ITEM} before \texttt{Processing}, latest tracking \texttt{Delivered} before \texttt{Delivered Successfully}, and \texttt{Pending}-only point-redemption edits. \\
+\path{trg_orders_bu_derive} & \texttt{BEFORE UPDATE ON ORDERS} (\texttt{FOLLOWS validate}) & Computes \texttt{NEW.Total\_Amount} via \texttt{fn\_OrderSubtotal} and \texttt{fn\_OrderVoucherDiscount}, then derives \texttt{NEW.Points\_Earned = FLOOR(Total\_Amount / 10000)} when \texttt{Delivered Successfully}. \\
+\path{trg_orders_ai_points}, \path{trg_orders_au_points}, \path{trg_orders_ad_points} & \texttt{AFTER INSERT/UPDATE/DELETE ON ORDERS} & Calls \texttt{sp\_RecalcBuyerPoints} to keep \texttt{BUYER.Reward\_Points} consistent across placement, delivery, cancellation refunds, and draft deletions. \\
+\path{trg_hasitem_ai_total}, \path{trg_hasitem_au_total}, \path{trg_hasitem_ad_total} & \texttt{AFTER INSERT/UPDATE/DELETE ON HAS\_ITEM} & Issues no-op parent touch on \texttt{ORDERS} (for both \texttt{NEW.Order\_ID} and \texttt{OLD.Order\_ID} on reassignment) to trigger ordered recalculation. \\
+\path{trg_voucher_bi}, \path{trg_voucher_bu}, \path{trg_voucher_bd} & \texttt{BEFORE INSERT/UPDATE/DELETE ON USE\_VOUCHER} & Enforces \texttt{Pending}-only voucher mutations and \texttt{[Start\_Date, End\_Date]} validity window via \texttt{sp\_CheckVoucherUsage}. \\
+\path{trg_voucher_ai_total}, \path{trg_voucher_au_total}, \path{trg_voucher_ad_total} & \texttt{AFTER INSERT/UPDATE/DELETE ON USE\_VOUCHER} & Issues no-op parent touch on \texttt{ORDERS} whenever vouchers are added, reassigned, or removed. \\
+\path{trg_tracking_bi_validate}, \path{trg_tracking_bu_validate} & \texttt{BEFORE INSERT/UPDATE ON DELIVERY\_TRACKING} & Calls \texttt{sp\_CheckTrackingTimestamp} to enforce \texttt{Status\_Timestamp >= ORDERS.Order\_Date}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Inventory Synchronization Trigger (\texttt{02c})}
+
+The script \path{sql/parts/02c_trigger_inventory.sql} (M7) enforces stock availability, seller-product ownership, and pending-order immutability across \texttt{HAS\_ITEM} and \texttt{ORDERS}. Here, \texttt{PRODUCT.Stock\_Quantity} represents immediately available physical stock ($\geq 0$). Inventory is deducted when line items are added or increased, transferred cleanly if a line item's \texttt{Product\_ID} changes while \texttt{Pending}, and restored when items are decreased, deleted, or when an order transitions to \texttt{'Cancelled'}.
+
+\subsubsection{DML Event, Violation \& Behavior Matrix}
+
+Table~\ref{tab:inventory_trigger_matrix} documents all seven triggers maintaining inventory integrity across \texttt{HAS\_ITEM} and \texttt{ORDERS}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{DML event, violation, and behavior matrix for \texttt{02c\_trigger\_inventory.sql} (M7)}
+\label{tab:inventory_trigger_matrix}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}L{3.5cm} L{2.7cm} L{3.6cm} Y@{}}
+\toprule
+\textbf{Trigger Name} & \textbf{DML Event} & \textbf{Violation / Condition} & \textbf{Behavior \& Enforcement} \\
+\midrule
+\path{trg_hasitem_before_insert} & \texttt{BEFORE INSERT ON HAS\_ITEM} & Non-\texttt{Pending} order, seller mismatch, or \texttt{NEW.Quantity > Stock\_Quantity} & Rejects inserts into non-\texttt{Pending} orders; verifies \texttt{ORDERS.Seller\_ID = PRODUCT.Seller\_ID} and stock sufficiency via \texttt{SIGNAL '45000'}. \\
+\path{trg_hasitem_after_insert} & \texttt{AFTER INSERT ON HAS\_ITEM} & Valid item added & Deducts \texttt{NEW.Quantity} from \texttt{PRODUCT.Stock\_Quantity}. \\
+\path{trg_hasitem_before_update} & \texttt{BEFORE UPDATE ON HAS\_ITEM} & Non-\texttt{Pending} order, seller mismatch, or required stock exceeds available stock & Blocks edits on non-\texttt{Pending} orders; re-checks seller ownership; checks $\Delta = \text{\texttt{NEW.Quantity}} - \text{\texttt{OLD.Quantity}}$ (or full \texttt{NEW.Quantity} if \texttt{Product\_ID} changed). \\
+\path{trg_hasitem_after_update} & \texttt{AFTER UPDATE ON HAS\_ITEM} & Valid quantity or product change & Applies stock delta when \texttt{Product\_ID} is unchanged; restores \texttt{OLD.Quantity} and deducts \texttt{NEW.Quantity} when \texttt{Product\_ID} changes. \\
+\path{trg_hasitem_before_delete} & \texttt{BEFORE DELETE ON HAS\_ITEM} & Order is no longer \texttt{Pending} (\texttt{Cancelled}, \texttt{Delivered}, etc.) & Rejects line-item deletion on finalized or in-progress orders via \texttt{SIGNAL '45000'}, preventing double stock restoration. \\
+\path{trg_hasitem_after_delete} & \texttt{AFTER DELETE ON HAS\_ITEM} & Valid delete on a \texttt{Pending} order & Restores \texttt{OLD.Quantity} to \texttt{PRODUCT.Stock\_Quantity}. \\
+\path{trg_orders_after_update_stock} & \texttt{AFTER UPDATE ON ORDERS} & \texttt{Order\_Status} transitions into \texttt{'Cancelled'} & Restores \texttt{Quantity} for all associated \texttt{HAS\_ITEM} rows back to \texttt{PRODUCT.Stock\_Quantity} via \texttt{JOIN} once. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Trigger Implementation Details}
+
+Listing~\ref{lst:inventory_triggers} highlights the \texttt{BEFORE INSERT} validation guard and the cancellation stock-restoration handler from \path{02c_trigger_inventory.sql}.
+
+\begin{lstlisting}[
+    caption={Inventory triggers in \texttt{02c\_trigger\_inventory.sql} (M7).},
+    label={lst:inventory_triggers}
+]
+-- 1. BEFORE INSERT ON HAS_ITEM: Validate Order Status, Seller Ownership & Stock
+CREATE TRIGGER trg_hasitem_before_insert
+BEFORE INSERT ON HAS_ITEM
+FOR EACH ROW
+BEGIN
+    DECLARE v_OrderSellerID INT;
+    DECLARE v_OrderStatus VARCHAR(25);
+    DECLARE v_ProductSellerID INT;
+    DECLARE v_CurrentStock INT;
+
+    SELECT Seller_ID, Order_Status
+      INTO v_OrderSellerID, v_OrderStatus
+      FROM ORDERS
+     WHERE Order_ID = NEW.Order_ID;
+
+    IF v_OrderStatus IN ('Cancelled', 'Delivered Successfully') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot add items to a cancelled or delivered order.';
+    ELSEIF v_OrderStatus IS NOT NULL AND v_OrderStatus <> 'Pending' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cannot add items to an order that is no longer Pending.';
+    END IF;
+
+    SELECT Seller_ID, Stock_Quantity
+      INTO v_ProductSellerID, v_CurrentStock
+      FROM PRODUCT
+     WHERE Product_ID = NEW.Product_ID;
+
+    IF v_OrderSellerID <> v_ProductSellerID THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Order item product does not belong to the order seller.';
+    END IF;
+
+    IF NEW.Quantity > v_CurrentStock THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Requested quantity exceeds available stock quantity.';
+    END IF;
+END;
+
+-- 2. AFTER UPDATE ON ORDERS: Restore stock when order is cancelled
+CREATE TRIGGER trg_orders_after_update_stock
+AFTER UPDATE ON ORDERS
+FOR EACH ROW
+BEGIN
+    IF NEW.Order_Status = 'Cancelled'
+       AND OLD.Order_Status <> 'Cancelled' THEN
+        UPDATE PRODUCT p
+        JOIN HAS_ITEM hi ON hi.Product_ID = p.Product_ID
+           SET p.Stock_Quantity = p.Stock_Quantity + hi.Quantity
+         WHERE hi.Order_ID = NEW.Order_ID;
+    END IF;
+END;
+\end{lstlisting}
+
+
+\subsection{Verified Purchase Review Trigger (\texttt{02f})}
+\label{subsec:trg-review}
+
+The file \texttt{sql/parts/02f\_trigger\_review.sql} (M17) enforces two complementary rules on \texttt{REVIEW}: (1)~Assignment~1 Semantic Constraint~4 (\emph{Verified Purchase Review}), ensuring a buyer can review a product only after receiving it in a \texttt{'Delivered Successfully'} order; and (2)~automatic maintenance of the stored derived attribute \texttt{PRODUCT.Avg\_Rating}.
+
+\subsubsection{Modular Helper Design}
+To keep all five event triggers concise and avoid duplicating SQL across \texttt{INSERT}, \texttt{UPDATE}, and \texttt{DELETE} handlers, the business logic is factored into two internal helper procedures:
+\begin{itemize}
+  \item \texttt{sp\_CheckVerifiedReview(p\_BuyerID, p\_ProductID)}: Verifies that \texttt{EXISTS} a joined row in \texttt{ORDERS} $\bowtie$ \texttt{HAS\_ITEM} matching \texttt{o.Buyer\_ID = p\_BuyerID}, \texttt{hi.Product\_ID = p\_ProductID}, and \texttt{o.Order\_Status = 'Delivered Successfully'}. Otherwise, it aborts the DML statement with \texttt{SIGNAL SQLSTATE '45000'} and message \texttt{Verified review required: Buyer\_ID <B> has no Delivered Successfully order for Product\_ID <P>.} (bounded to 128 characters via \texttt{LEFT(CONCAT(...), 128)}).
+  \item \texttt{sp\_RecalcProductRating(p\_ProductID)}: Recomputes \texttt{PRODUCT.Avg\_Rating} from scratch using \texttt{COALESCE((SELECT ROUND(AVG(Rating\_Stars), 2) FROM REVIEW WHERE Product\_ID = p\_ProductID), 0.00)}. Recomputing from the base table guarantees idempotency and resets \texttt{Avg\_Rating} cleanly to \texttt{0.00} whenever a product's final review is deleted.
+\end{itemize}
+
+\subsubsection{DML Event, Violation \& Behavior Analysis}
+Table~\ref{tab:trg-review-matrix} documents all five triggers on \texttt{REVIEW}, their firing conditions, and their edge-case handling.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{DML event, violation, and behavior matrix for \texttt{02f\_trigger\_review.sql} (M17)}
+\label{tab:trg-review-matrix}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm} L{2.8cm} L{3.6cm} Y@{}}
+\toprule
+\textbf{Trigger} & \textbf{DML Event} & \textbf{Violation / Condition} & \textbf{Behavior} \\
+\midrule
+\texttt{trg\_review\_bi} & \texttt{BEFORE INSERT ON REVIEW} & \texttt{(NEW.Buyer\_ID, NEW.Product\_ID)} has no \texttt{Delivered Successfully} order & Calls \texttt{sp\_CheckVerifiedReview}; rejects unverified insert (including buyers who never bought or only hold \texttt{Pending}/\texttt{Cancelled} orders) via \texttt{SIGNAL '45000'}. \\
+\texttt{trg\_review\_bu} & \texttt{BEFORE UPDATE ON REVIEW} & \texttt{Buyer\_ID} or \texttt{Product\_ID} changed to an unverified pair & Guarded by \texttt{IF NEW.Buyer\_ID <> OLD.Buyer\_ID OR NEW.Product\_ID <> OLD.Product\_ID}; calls \texttt{sp\_CheckVerifiedReview} to block moving a review to an unpurchased product. \\
+\texttt{trg\_review\_ai} & \texttt{AFTER INSERT ON REVIEW} & New verified review added & Calls \texttt{sp\_RecalcProductRating(NEW.Product\_ID)} to update \texttt{PRODUCT.Avg\_Rating}. \\
+\texttt{trg\_review\_au} & \texttt{AFTER UPDATE ON REVIEW} & \texttt{Rating\_Stars} or \texttt{Product\_ID} modified & Recomputes \texttt{NEW.Product\_ID}; if \texttt{OLD.Product\_ID <> NEW.Product\_ID}, also recomputes \texttt{OLD.Product\_ID} so neither product retains a stale average. \\
+\texttt{trg\_review\_ad} & \texttt{AFTER DELETE ON REVIEW} & Existing review deleted & Calls \texttt{sp\_RecalcProductRating(OLD.Product\_ID)}; automatically resets \texttt{Avg\_Rating} to \texttt{0.00} if no reviews remain. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Listing~\ref{lst:trg-review} shows the helper procedures and key trigger definitions from \texttt{02f\_trigger\_review.sql}.
+
+\begin{lstlisting}[caption={Verified purchase check and \texttt{PRODUCT.Avg\_Rating} triggers in \texttt{02f\_trigger\_review.sql} (M17).}, label={lst:trg-review}]
+CREATE PROCEDURE sp_CheckVerifiedReview(IN p_BuyerID INT, IN p_ProductID INT)
+BEGIN
+  DECLARE v_ErrMsg VARCHAR(128);
+  IF NOT EXISTS (
+    SELECT 1 FROM ORDERS o
+    JOIN HAS_ITEM hi ON hi.Order_ID = o.Order_ID
+    WHERE o.Buyer_ID = p_BuyerID AND hi.Product_ID = p_ProductID
+      AND o.Order_Status = 'Delivered Successfully'
+  ) THEN
+    SET v_ErrMsg = LEFT(CONCAT(
+      'Verified review required: Buyer_ID ', p_BuyerID,
+      ' has no Delivered Successfully order for Product_ID ', p_ProductID, '.'
+    ), 128);
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_ErrMsg;
+  END IF;
+END;
+
+CREATE PROCEDURE sp_RecalcProductRating(IN p_ProductID INT)
+BEGIN
+  UPDATE PRODUCT
+  SET Avg_Rating = COALESCE(
+    (SELECT ROUND(AVG(Rating_Stars), 2) FROM REVIEW WHERE Product_ID = p_ProductID),
+    0.00
+  )
+  WHERE Product_ID = p_ProductID;
+END;
+
+CREATE TRIGGER trg_review_bi BEFORE INSERT ON REVIEW FOR EACH ROW
+BEGIN
+  CALL sp_CheckVerifiedReview(NEW.Buyer_ID, NEW.Product_ID);
+END;
+
+CREATE TRIGGER trg_review_au AFTER UPDATE ON REVIEW FOR EACH ROW
+BEGIN
+  IF NEW.Rating_Stars <> OLD.Rating_Stars OR NEW.Product_ID <> OLD.Product_ID THEN
+    CALL sp_RecalcProductRating(NEW.Product_ID);
+    IF OLD.Product_ID <> NEW.Product_ID THEN
+      CALL sp_RecalcProductRating(OLD.Product_ID);
+    END IF;
+  END IF;
+END;
+\end{lstlisting}
+
+\textbf{Verification Summary (M17-01--M17-08):} Eight automated assertions in \path{tests/test_hieu_m4_m5_m17.sql} verify all branches: rejecting a buyer who never purchased the item (M17-01), rejecting a buyer with only a \texttt{Pending} order (M17-02), updating \texttt{Avg\_Rating} to \texttt{5.00} and then \texttt{4.50} across two verified reviews (M17-03--M17-04), rejecting an \texttt{UPDATE} that moves a review to an unpurchased product (M17-05), recalculating \texttt{Avg\_Rating = 3.50} when a rating changes from 4 to 2 (M17-06), recalculating \emph{both} old (\texttt{5.00}) and new (\texttt{2.00}) products when a verified review is reassigned (M17-07), and resetting \texttt{Avg\_Rating} to \texttt{0.00} after deleting the last review (M17-08). The M15 demo script (\path{04_demo_test_cases.sql}) additionally demonstrates the insert/update/delete rating lifecycle live.
+
+
+%==============================================================
+\section{Data-Retrieval Procedures \& Stored Functions}
+%==============================================================
+
+\subsection{sp\_SearchProducts (Catalog Search \& Pagination)}
+
+The stored procedure \texttt{sp\_SearchProducts} in \path{sql/parts/02d_retrieval_procs.sql} (M8) provides multi-attribute product search across four joined tables (\texttt{PRODUCT}, \texttt{CATEGORY}, \texttt{SELLER}, and \texttt{USER}), category subtree filtering, dynamic sorting, and SQL-level pagination.
+
+\subsubsection{Procedure Parameters \& Input Validation}
+
+Table~\ref{tab:search_products_params} outlines the input parameters accepted by \texttt{sp\_SearchProducts}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Input parameters for \texttt{sp\_SearchProducts}}
+\label{tab:search_products_params}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm} L{2.6cm} Y@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Description \& Constraints} \\
+\midrule
+\texttt{p\_Keyword} & \texttt{VARCHAR(200)} & Case-insensitive search on \texttt{Product\_Name}, \texttt{Description}, or \texttt{Shop\_Name}. \\
+\texttt{p\_CategoryID} & \texttt{INT} & Root category ID; traverses all descendant subcategories recursively via a CTE (\texttt{Depth < 10}). \\
+\texttt{p\_MinPrice}, \texttt{p\_MaxPrice} & \texttt{DECIMAL(15,0)} & Optional non-negative price bounds; validates \texttt{p\_MinPrice >= 0}, \texttt{p\_MaxPrice >= 0}, and \texttt{p\_MinPrice <= p\_MaxPrice} (signals \texttt{'45000'} if invalid). \\
+\texttt{p\_InStockOnly} & \texttt{TINYINT(1)} & When \texttt{1}, filters for \texttt{Stock\_Quantity > 0}. \\
+\texttt{p\_SortBy} & \texttt{VARCHAR(20)} & Whitelisted sort: \texttt{'price\_asc'}, \texttt{'price\_desc'}, \texttt{'name\_asc'}, \texttt{'rating\_desc'}, or \texttt{'newest'} (default). \\
+\texttt{p\_Page}, \texttt{p\_PageSize} & \texttt{INT} & 1-based page number and page size; validates both $\geq 1$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Recursive Category CTE \& Query Structure}
+
+To support hierarchical category filtering across 3-level tree structures safely without infinite loops, \texttt{sp\_SearchProducts} uses a recursive Common Table Expression (\texttt{WITH RECURSIVE CategoryTree}) guarded by \texttt{Depth < 10}. Primary gallery images are fetched via a correlated \texttt{LIMIT 1} subquery on \texttt{PRODUCT\_IMAGE} so multi-image products never duplicate rows, while \texttt{COUNT(*) OVER()} returns the total match count for UI pagination (Listing~\ref{lst:sp_search_products}).
+
+\begin{lstlisting}[
+    caption={Recursive CTE, validation, and filtering core of \texttt{sp\_SearchProducts} (M8).},
+    label={lst:sp_search_products}
+]
+CREATE PROCEDURE sp_SearchProducts(
+    IN p_Keyword VARCHAR(200),
+    IN p_CategoryID INT,
+    IN p_MinPrice DECIMAL(15,0),
+    IN p_MaxPrice DECIMAL(15,0),
+    IN p_InStockOnly TINYINT(1),
+    IN p_SortBy VARCHAR(20),
+    IN p_Page INT,
+    IN p_PageSize INT
+)
+BEGIN
+    DECLARE v_Offset INT;
+
+    -- 1. Input Validation
+    IF p_MinPrice IS NOT NULL AND p_MinPrice < 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Minimum price cannot be negative.';
+    END IF;
+    IF p_MaxPrice IS NOT NULL AND p_MaxPrice < 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Maximum price cannot be negative.';
+    END IF;
+    IF p_MinPrice IS NOT NULL AND p_MaxPrice IS NOT NULL AND p_MinPrice > p_MaxPrice THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Minimum price cannot exceed maximum price.';
+    END IF;
+    IF p_Page IS NULL OR p_Page < 1 OR p_PageSize IS NULL OR p_PageSize < 1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Page and PageSize must be at least 1.';
+    END IF;
+
+    SET v_Offset = (p_Page - 1) * p_PageSize;
+
+    -- 2. Query Execution with Recursive Subcategory CTE
+    WITH RECURSIVE CategoryTree AS (
+        SELECT Category_ID, 0 AS Depth
+        FROM CATEGORY
+        WHERE Category_ID = p_CategoryID
+        UNION ALL
+        SELECT c.Category_ID, ct.Depth + 1
+        FROM CATEGORY c
+        JOIN CategoryTree ct ON c.Parent_Category_ID = ct.Category_ID
+        WHERE ct.Depth < 10
+    )
+    SELECT
+        p.Product_ID, p.Product_Name, p.Unit_Price, p.Stock_Quantity,
+        p.Avg_Rating, p.Description, p.Category_ID, c.Category_Name,
+        p.Seller_ID, s.Shop_Name,
+        CONCAT(u.First_Name, ' ', u.Last_Name) AS Seller_Name,
+        u.Account_Status AS Seller_Status,
+        (SELECT Image_URL FROM PRODUCT_IMAGE pi
+          WHERE pi.Product_ID = p.Product_ID LIMIT 1) AS Primary_Image_URL,
+        COUNT(*) OVER() AS Total_Count
+    FROM PRODUCT p
+    JOIN CATEGORY c ON p.Category_ID = c.Category_ID
+    JOIN SELLER   s ON p.Seller_ID   = s.User_ID
+    JOIN USER     u ON s.User_ID     = u.User_ID
+    WHERE (p_Keyword IS NULL OR p_Keyword = ''
+           OR p.Product_Name LIKE CONCAT('%', p_Keyword, '%')
+           OR p.Description  LIKE CONCAT('%', p_Keyword, '%')
+           OR s.Shop_Name    LIKE CONCAT('%', p_Keyword, '%'))
+      AND (p_CategoryID IS NULL
+           OR p.Category_ID IN (SELECT Category_ID FROM CategoryTree))
+      AND (p_MinPrice IS NULL OR p.Unit_Price >= p_MinPrice)
+      AND (p_MaxPrice IS NULL OR p.Unit_Price <= p_MaxPrice)
+      AND (p_InStockOnly IS NULL OR p_InStockOnly = 0 OR p.Stock_Quantity > 0)
+    ORDER BY
+        CASE WHEN p_SortBy = 'price_asc'   THEN p.Unit_Price   END ASC,
+        CASE WHEN p_SortBy = 'price_desc'  THEN p.Unit_Price   END DESC,
+        CASE WHEN p_SortBy = 'name_asc'    THEN p.Product_Name END ASC,
+        CASE WHEN p_SortBy = 'rating_desc' THEN p.Avg_Rating   END DESC,
+        CASE WHEN p_SortBy IS NULL OR p_SortBy = 'newest' THEN p.Product_ID END DESC,
+        p.Product_ID ASC
+    LIMIT p_PageSize OFFSET v_Offset;
+END;
+\end{lstlisting}
+
+
+\subsection{sp\_GetTopSellingShops (Merchant Revenue Ranking)}
+\label{subsec:top-selling-shops}
+
+The procedure \texttt{sp\_GetTopSellingShops} ranks sellers by the gross value of their successfully delivered orders. It accepts optional date filters and minimum thresholds, validates the inputs, aggregates order items by seller, and returns at most the requested number of shops. Its parameters are summarized in Table~\ref{tab:top-selling-shop-parameters}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parameters of \texttt{sp\_GetTopSellingShops}}
+\label{tab:top-selling-shop-parameters}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\texttt{p\_FromDate} & \texttt{DATE} & Optional inclusive lower bound for \texttt{Order\_Date}. \\
+\texttt{p\_ToDate} & \texttt{DATE} & Optional inclusive upper bound for \texttt{Order\_Date}. \\
+\texttt{p\_MinRevenue} & \texttt{DECIMAL(15,0)} & Minimum gross revenue required for a shop; \texttt{NULL} is treated as zero. \\
+\texttt{p\_MinOrders} & \texttt{INT} & Minimum number of distinct delivered orders required; \texttt{NULL} is treated as zero. \\
+\texttt{p\_TopN} & \texttt{INT} & Maximum number of rows returned; \texttt{NULL} or a non-positive value defaults to 10. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Before running the ranking query, the procedure validates its inputs and raises specific \texttt{SQLSTATE '45000'} messages on failure: \texttt{'FromDate cannot be later than ToDate.'} when \texttt{p\_FromDate > p\_ToDate}, and \texttt{'Minimum thresholds cannot be negative.'} when \texttt{p\_MinRevenue < 0} or \texttt{p\_MinOrders < 0}. It then normalizes \texttt{NULL} thresholds to \texttt{0} and defaults \texttt{p\_TopN <= 0} or \texttt{NULL} to \texttt{10}.
+
+The aggregation joins \texttt{SELLER} to \texttt{USER}, \texttt{ORDERS}, and \texttt{HAS\_ITEM} (Listing~\ref{lst:sp_top_shops}). Only orders whose status is \texttt{Delivered Successfully} are included, and optional date filters are applied inclusively to \texttt{DATE(o.Order\_Date)}. Rows are grouped by seller and owner (\texttt{s.User\_ID, s.Shop\_Name, u.First\_Name, u.Last\_Name}) so each result represents one shop. The procedure computes \texttt{COUNT(DISTINCT o.Order\_ID)} to avoid join fan-out on multi-item orders, \texttt{SUM(hi.Quantity)} for total units sold, and \texttt{SUM(hi.Quantity * hi.Unit\_Price)} for gross revenue. A \texttt{HAVING} clause applies the minimum-order and minimum-revenue thresholds after aggregation, and results are ordered by \texttt{Gross\_Revenue DESC}, \texttt{Delivered\_Orders DESC}, \texttt{Shop\_Name ASC}, and \texttt{Seller\_ID ASC} before applying \texttt{LIMIT v\_TopN}.
+
+\begin{lstlisting}[caption={Validation and \texttt{GROUP BY}/\texttt{HAVING} aggregation in \texttt{sp\_GetTopSellingShops} (M11).}, label={lst:sp_top_shops}]
+CREATE PROCEDURE sp_GetTopSellingShops(
+    IN p_FromDate   DATE,
+    IN p_ToDate     DATE,
+    IN p_MinRevenue DECIMAL(15,0),
+    IN p_MinOrders  INT,
+    IN p_TopN       INT
+)
+BEGIN
+    DECLARE v_MinRevenue DECIMAL(15,0);
+    DECLARE v_MinOrders  INT;
+    DECLARE v_TopN       INT;
+
+    IF p_FromDate IS NOT NULL AND p_ToDate IS NOT NULL AND p_FromDate > p_ToDate THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FromDate cannot be later than ToDate.';
+    END IF;
+    IF (p_MinRevenue IS NOT NULL AND p_MinRevenue < 0)
+       OR (p_MinOrders IS NOT NULL AND p_MinOrders < 0) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Minimum thresholds cannot be negative.';
+    END IF;
+
+    SET v_MinRevenue = IFNULL(p_MinRevenue, 0);
+    SET v_MinOrders  = IFNULL(p_MinOrders, 0);
+    SET v_TopN       = IF(p_TopN IS NULL OR p_TopN <= 0, 10, p_TopN);
+
+    SELECT
+        s.User_ID AS Seller_ID,
+        s.Shop_Name,
+        CONCAT(u.First_Name, ' ', u.Last_Name) AS Owner_Full_Name,
+        COUNT(DISTINCT o.Order_ID) AS Delivered_Orders,
+        SUM(hi.Quantity) AS Total_Units_Sold,
+        SUM(hi.Quantity * hi.Unit_Price) AS Gross_Revenue
+    FROM SELLER s
+    JOIN USER u      ON u.User_ID   = s.User_ID
+    JOIN ORDERS o    ON o.Seller_ID = s.User_ID
+    JOIN HAS_ITEM hi ON hi.Order_ID = o.Order_ID
+    WHERE o.Order_Status = 'Delivered Successfully'
+      AND (p_FromDate IS NULL OR DATE(o.Order_Date) >= p_FromDate)
+      AND (p_ToDate   IS NULL OR DATE(o.Order_Date) <= p_ToDate)
+    GROUP BY s.User_ID, s.Shop_Name, u.First_Name, u.Last_Name
+    HAVING COUNT(DISTINCT o.Order_ID) >= v_MinOrders
+       AND SUM(hi.Quantity * hi.Unit_Price) >= v_MinRevenue
+    ORDER BY Gross_Revenue DESC, Delivered_Orders DESC, s.Shop_Name ASC, s.User_ID ASC
+    LIMIT v_TopN;
+END;
+\end{lstlisting}
+
+Table~\ref{tab:top-selling-shop-example} shows the complete 2026 ranking returned on the seeded database for \texttt{CALL sp\_GetTopSellingShops('2026-01-01', '2026-12-31', 0, 0, 10)} (demo case \texttt{Q-05}). Raising \texttt{p\_MinRevenue} to \texttt{10,000,000} VND (\texttt{Q-06}) filters via \texttt{HAVING} so that only Sellers~9 and~7 qualify, excluding Sellers~8 and~10. Additionally, in the transactional M15 demonstration (\path{04_demo_test_cases.sql}), a temporary delivered order for Seller~11 (\emph{Yen Fashion Boutique}, 450,000~VND) appears at \texttt{p\_MinRevenue = 0} and is excluded at \texttt{p\_MinRevenue = 1,000,000} before rollback.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Seeded 2026 ranking from \texttt{sp\_GetTopSellingShops} and \texttt{HAVING} threshold behavior (\texttt{Q-05} vs.\ \texttt{Q-06})}
+\label{tab:top-selling-shop-example}
+\begin{tabular}{@{}r l r r r c@{}}
+\toprule
+\textbf{Seller ID} & \textbf{Shop} & \textbf{Delivered Orders} & \textbf{Units Sold} & \textbf{Gross Revenue (VND)} & \textbf{Passes $\ge$ 10M?} \\
+\midrule
+9  & Vinh Audio \& Accessories & 10 & 11 & 64,390,000 & Yes \\
+7  & HungTech Official Store   & 2  & 2  & 57,480,000 & Yes \\
+8  & Saigon Home \& Living     & 2  & 4  & 9,760,000  & No  \\
+10 & Duong Beauty \& Fashion   & 1  & 1  & 1,250,000  & No  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{fn\_CalculateBuyerTier \& fn\_CalculateProductNetRevenue}
+\label{subsec:buyer-tier-product-revenue}
+
+To satisfy Requirement~2.4 without duplicating logic, the two scalar functions in \path{sql/parts/02e_functions.sql} solve distinct business problems (loyalty-tier classification vs.\ proportional post-discount revenue allocation) and deliberately employ \textbf{two distinct cursor loop constructs}: a labeled \texttt{LOOP ... LEAVE ... END LOOP} in \texttt{fn\_CalculateBuyerTier} versus a labeled \texttt{REPEAT ... UNTIL ... END REPEAT} with inner subtotal queries in \texttt{fn\_CalculateProductNetRevenue}.
+
+\subsubsection{\texttt{fn\_CalculateBuyerTier}}
+
+The function \texttt{fn\_CalculateBuyerTier} accepts a buyer ID and returns a tier as a \texttt{VARCHAR(10)} value. It validates that the ID is not \texttt{NULL} and identifies an existing row in \texttt{BUYER}; otherwise, it raises \texttt{SQLSTATE '45000'} with the message \texttt{'Buyer ID does not exist.'}
+
+The function opens a cursor (\texttt{cur\_delivered}) over \texttt{ORDERS.Total\_Amount} for the buyer's \texttt{Delivered Successfully} orders and iterates with a \texttt{LOOP ... LEAVE} block (Listing~\ref{lst:fn-buyer-tier}), accumulating \texttt{v\_TotalSpent} and \texttt{v\_OrderCount} until the \texttt{CONTINUE HANDLER FOR NOT FOUND} sets \texttt{v\_done = 1}. The accumulated spending and delivered-order count determine the returned tier:
+\begin{itemize}
+  \item \texttt{Platinum}: spending is at least 50,000,000 VND and the buyer has at least 10 delivered orders.
+  \item \texttt{Gold}: spending is at least 20,000,000 VND.
+  \item \texttt{Silver}: spending is at least 5,000,000 VND.
+  \item \texttt{Member}: none of the preceding conditions is met.
+\end{itemize}
+
+\begin{lstlisting}[caption={Cursor + \texttt{LOOP} implementation of \texttt{fn\_CalculateBuyerTier} (M12).}, label={lst:fn-buyer-tier}]
+CREATE FUNCTION fn_CalculateBuyerTier(p_BuyerID INT)
+RETURNS VARCHAR(10)
+READS SQL DATA
+BEGIN
+    DECLARE v_done       INT DEFAULT 0;
+    DECLARE v_TotalSpent DECIMAL(15,0) DEFAULT 0;
+    DECLARE v_OrderCount INT DEFAULT 0;
+    DECLARE v_OrderTotal DECIMAL(15,0);
+    DECLARE cur_delivered CURSOR FOR
+        SELECT Total_Amount FROM ORDERS
+        WHERE Buyer_ID = p_BuyerID AND Order_Status = 'Delivered Successfully';
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
+
+    IF p_BuyerID IS NULL
+       OR NOT EXISTS (SELECT 1 FROM BUYER WHERE User_ID = p_BuyerID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Buyer ID does not exist.';
+    END IF;
+
+    OPEN cur_delivered;
+    delivered_loop: LOOP
+        FETCH cur_delivered INTO v_OrderTotal;
+        IF v_done = 1 THEN LEAVE delivered_loop; END IF;
+        SET v_TotalSpent = v_TotalSpent + IFNULL(v_OrderTotal, 0);
+        SET v_OrderCount = v_OrderCount + 1;
+    END LOOP;
+    CLOSE cur_delivered;
+
+    IF v_TotalSpent >= 50000000 AND v_OrderCount >= 10 THEN RETURN 'Platinum';
+    ELSEIF v_TotalSpent >= 20000000 THEN RETURN 'Gold';
+    ELSEIF v_TotalSpent >= 5000000  THEN RETURN 'Silver';
+    ELSE RETURN 'Member';
+    END IF;
+END;
+\end{lstlisting}
+
+Invoked via \texttt{SELECT fn\_CalculateBuyerTier(User\_ID)}, the seeded database yields \texttt{Platinum} (Buyer~1), \texttt{Gold} (Buyer~2), \texttt{Silver} (Buyer~3), and \texttt{Member} (Buyer~4), matching every stored \texttt{BUYER.Membership\_Tier} row refreshed in \path{03b_order_data.sql}.
+
+\subsubsection{\texttt{fn\_CalculateProductNetRevenue}}
+
+The function \texttt{fn\_CalculateProductNetRevenue} accepts a product ID and a year, and returns the product's net revenue as \texttt{DECIMAL(15,0)}. It validates that the product exists (raising \texttt{'Product ID does not exist.'}) and that the year lies within the inclusive range 2000--2100 (raising \texttt{'Year must be between 2000 and 2100.'}) via \texttt{SQLSTATE '45000'}. If the product has no qualifying sales in that year, the accumulated revenue remains zero.
+
+A cursor (\texttt{cur\_delivered\_items}) selects the product's line items from orders delivered in \texttt{p\_Year}, processed with a \texttt{REPEAT ... UNTIL v\_done = 1} loop (Listing~\ref{lst:fn-net-revenue}). For each line item, the function queries the enclosing order's gross subtotal from \texttt{HAS\_ITEM}, derives the bounded effective discount (\texttt{Order\_Subtotal - Total\_Amount}, covering both voucher and loyalty-point discounts), and allocates it proportionally:
+\[
+\text{Line Net Revenue}
+=
+\text{Line Gross}
+-
+\left(
+  \text{Effective Discount}
+  \times
+  \frac{\text{Line Gross}}{\text{Order Subtotal}}
+\right).
+\]
+
+\begin{lstlisting}[caption={Cursor + \texttt{REPEAT} proportional-allocation implementation of \texttt{fn\_CalculateProductNetRevenue} (M13).}, label={lst:fn-net-revenue}]
+CREATE FUNCTION fn_CalculateProductNetRevenue(p_ProductID INT, p_Year INT)
+RETURNS DECIMAL(15,0)
+READS SQL DATA
+BEGIN
+    DECLARE v_done              INT DEFAULT 0;
+    DECLARE v_LineGross         DECIMAL(15,0);
+    DECLARE v_OrderSubtotal     DECIMAL(15,0);
+    DECLARE v_OrderID           INT;
+    DECLARE v_OrderTotal        DECIMAL(15,0);
+    DECLARE v_EffectiveDiscount DECIMAL(15,0);
+    DECLARE v_LineNet           DECIMAL(15,0);
+    DECLARE v_NetRevenue        DECIMAL(15,0) DEFAULT 0;
+    DECLARE cur_delivered_items CURSOR FOR
+        SELECT hi.Order_ID, hi.Quantity * hi.Unit_Price, o.Total_Amount
+        FROM HAS_ITEM hi
+        JOIN ORDERS o ON o.Order_ID = hi.Order_ID
+        WHERE hi.Product_ID = p_ProductID
+          AND o.Order_Status = 'Delivered Successfully'
+          AND YEAR(o.Order_Date) = p_Year;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
+
+    IF p_ProductID IS NULL
+       OR NOT EXISTS (SELECT 1 FROM PRODUCT WHERE Product_ID = p_ProductID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Product ID does not exist.';
+    END IF;
+    IF p_Year IS NULL OR p_Year < 2000 OR p_Year > 2100 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Year must be between 2000 and 2100.';
+    END IF;
+
+    OPEN cur_delivered_items;
+    item_loop: REPEAT
+        FETCH cur_delivered_items INTO v_OrderID, v_LineGross, v_OrderTotal;
+        IF v_done = 0 THEN
+            SELECT COALESCE(SUM(Quantity * Unit_Price), 0) INTO v_OrderSubtotal
+            FROM HAS_ITEM WHERE Order_ID = v_OrderID;
+            IF v_OrderSubtotal > 0 THEN
+                SET v_EffectiveDiscount = GREATEST(
+                    0, LEAST(v_OrderSubtotal, v_OrderSubtotal - v_OrderTotal)
+                );
+                SET v_LineNet = v_LineGross
+                    - (v_EffectiveDiscount * v_LineGross / v_OrderSubtotal);
+            ELSE
+                SET v_LineNet = 0;
+            END IF;
+            SET v_NetRevenue = v_NetRevenue + GREATEST(0, v_LineNet);
+        END IF;
+    UNTIL v_done = 1 END REPEAT;
+    CLOSE cur_delivered_items;
+
+    RETURN ROUND(v_NetRevenue, 0);
+END;
+\end{lstlisting}
+
+\textbf{Worked Verification Example (Multi-Item Order~1013):} Order~1013 (\texttt{2026-11-06}, \texttt{Delivered Successfully}) contains 2 units of Product~5 at 3,990,000~VND (\texttt{Line Gross} $= 7{,}980{,}000$) and 1 unit of Product~7 at 890,000~VND, giving \texttt{Order Subtotal} $= 8{,}870{,}000$~VND. Promotion~3 (50\%, capped at 50,000~VND) reduces \texttt{Total\_Amount} to $8{,}820{,}000$~VND (\texttt{Effective Discount} $= 50{,}000$~VND). The prorated net revenue for Product~5 is $7{,}980{,}000 - (50{,}000 \times 7{,}980{,}000 / 8{,}870{,}000) = 7{,}935{,}016.91 \approx \mathbf{7{,}935{,}017}$~VND, matching \path{fn_CalculateProductNetRevenue(5, 2026)}. Across additional seeded calls, \path{fn_CalculateProductNetRevenue(8, 2026)} returns \texttt{56,515,500}~VND, \path{fn_CalculateProductNetRevenue(1, 2026)} returns \texttt{28,990,000}~VND, \path{fn_CalculateProductNetRevenue(12, 2024)} returns \texttt{1,000,000}~VND, and \path{fn_CalculateProductNetRevenue(1, 2025)} returns \texttt{0}~VND.
+
+%==============================================================
+\section{Web Application \& Database Integration}
+%==============================================================
+
+\subsection{Backend Architecture \& Live Connection Verification}
+
+The web application is built with \textbf{Flask}, \textbf{Jinja2}, and \textbf{Bootstrap~5}. Three modular Flask blueprints separate the required screens: \texttt{product\_form} (Screen~3.1), \texttt{catalog} (Screen~3.2, which also serves seller storefront pages at \path{/products/shop/<seller_id>} via \path{app/templates/shop.html}), and \texttt{analytics} (Screen~3.3), while shared infrastructure (database access, session context, global error handling, health verification, and a read-only \textbf{Administrator Audit Logs} view at \path{GET /audit-logs} rendered by \path{app/templates/audit_logs.html}) is centralized in \texttt{app/config.py}, \texttt{app/db.py}, and \texttt{app/app.py}. The \path{/audit-logs} route (linked from the top navigation bar in \path{base.html}) queries \texttt{AUDIT\_LOG} joined with \texttt{USER} and supports filtering by \texttt{Action}, making administrator actions---including \texttt{'Delete Product'} entries logged automatically by \texttt{sp\_DeleteProduct}---immediately auditable in the UI.
+
+\paragraph{Configuration and Driver Setup (\texttt{app/config.py}).}
+Database credentials and the Flask session key are loaded from a local \texttt{.env} file. The connection dictionary \texttt{DB\_CONFIG} explicitly sets \texttt{charset="utf8mb4"} to preserve Vietnamese Unicode text end-to-end and \texttt{use\_pure=True} so the pure-Python \texttt{mysql-connector-python} driver handles \texttt{callproc()} and \texttt{stored\_results()} consistently across operating systems.
+
+\paragraph{Database Abstraction Layer (\texttt{app/db.py}).}
+All database traffic passes through a thin helper module (\texttt{app/db.py}) that enforces two architectural invariants: (i)~all data-modifying operations from the UI invoke stored procedures rather than ad-hoc DML, and (ii)~database-level error messages raised via \texttt{SIGNAL SQLSTATE '45000'} are surfaced verbatim to the user. Table~\ref{tab:db-helper-api} summarizes the module's public interface.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Public helper API in \texttt{app/db.py}}
+\label{tab:db-helper-api}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}L{4.2cm} Y@{}}
+\toprule
+\textbf{Symbol} & \textbf{Responsibility \& Transaction Semantics} \\
+\midrule
+\texttt{DBError(Exception)} & Custom exception wrapping \texttt{mysql.connector.Error.msg} verbatim so Flask can flash exact database constraint/trigger messages without exposing raw stack traces. \\
+\texttt{get\_conn()} & Opens a fresh MySQL connection using \texttt{DB\_CONFIG}; converts connection failures into \texttt{DBError("Cannot connect to database: ...")}. \\
+\texttt{call\_proc(name, args)} & Executes a stored procedure via \texttt{cursor.callproc()}, iterates \texttt{cursor.stored\_results()} into a list of dictionaries, commits on success, or calls \texttt{conn.rollback()} and raises \texttt{DBError} on failure. \\
+\texttt{call\_fn(name, args)} & Invokes a MySQL stored function via parameterized \texttt{SELECT <name>(\%s, ...) AS result} (never \texttt{CALL}) and returns the scalar result. \\
+\texttt{query(sql, params)} /\newline \texttt{query\_one(sql, params)} & Parameterized read-only helpers (dictionary cursor) used exclusively for UI dropdown lookups, storefront/audit reads, and the \texttt{/health} check. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Live Connection Verification (\texttt{/health}).}
+To provide verifiable proof that the application is connected to the live Section~1 database rather than mocked data, \texttt{app/app.py} exposes a dedicated \texttt{GET /health} endpoint:
+
+\begin{lstlisting}[language=Python, basicstyle=\ttfamily\small, frame=single]
+@app.route("/health")
+def health():
+    try:
+        info = db.query_one(
+            "SELECT DATABASE() AS db, VERSION() AS version, "
+            "(SELECT COUNT(*) FROM information_schema.tables "
+            " WHERE table_schema = DATABASE() "
+            "   AND table_type = 'BASE TABLE') AS tables_count")
+        return jsonify(connected=True, **info)
+    except db.DBError as err:
+        return jsonify(connected=False, error=str(err)), 503
+\end{lstlisting}
+
+When MySQL is reachable, \texttt{/health} returns HTTP~\texttt{200} with \texttt{\{"connected": true, "db": "shopee\_vn", "tables\_count": 19, "version": "..."\}}; if the database is unreachable, it returns HTTP~\texttt{503} with \texttt{"connected": false} and the diagnostic message.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\linewidth]{images/db_health.png}
+  \caption{Live database connectivity proof returned by \texttt{GET /health} confirming connection to \texttt{shopee\_vn} with 19 base tables.}
+  \label{fig:health-check}
+\end{figure}
+
+% ---------------------------------------------------------------------
+
+\subsection{Session-Based Acting User Context}
+
+Because the Section~2.1 stored procedures (\texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, and \texttt{sp\_DeleteProduct}) enforce role- and ownership-based authorization via the \texttt{p\_RequesterID} parameter, the application implements a lightweight session-based \textbf{Acting User} selector in the global navigation bar (\texttt{app/templates/base.html}) instead of a full login subsystem.
+
+\paragraph{Global Context Injection (\texttt{inject\_acting\_user}).}
+A Flask \texttt{@app.context\_processor} in \texttt{app/app.py} runs before every template render, querying \texttt{USER} left-joined with all four specialization tables (\texttt{BUYER}, \texttt{SELLER}, \texttt{SHIPPER}, and \texttt{ADMINISTRATOR}) ordered by \texttt{User\_ID}:
+
+\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single]
+SELECT u.User_ID, CONCAT(u.First_Name, ' ', u.Last_Name) AS Name,
+       u.Account_Status,
+       CONCAT_WS('/',
+         IF(b.User_ID  IS NULL, NULL, 'Buyer'),
+         IF(s.User_ID  IS NULL, NULL, 'Seller'),
+         IF(sh.User_ID IS NULL, NULL, 'Shipper'),
+         IF(a.User_ID  IS NULL, NULL, 'Admin')) AS Roles
+FROM USER u
+LEFT JOIN BUYER         b  ON b.User_ID  = u.User_ID
+LEFT JOIN SELLER        s  ON s.User_ID  = u.User_ID
+LEFT JOIN SHIPPER       sh ON sh.User_ID = u.User_ID
+LEFT JOIN ADMINISTRATOR a  ON a.User_ID  = u.User_ID
+ORDER BY u.User_ID;
+\end{lstlisting}
+
+Including all four roles alongside each user's \texttt{User\_ID} and \texttt{Account\_Status} allows switching personas in one click and immediately demonstrating both authorized actions and database-enforced rejections (such as a Buyer, Shipper, non-owning Seller, or Inactive Admin attempting to modify a product).
+
+\paragraph{Session Persistence and Authorization Flow.}
+Selecting an entry in the navbar dropdown auto-submits \texttt{POST /set-user}, which stores the integer identifier in Flask's signed cookie session as \texttt{session["acting\_user\_id"]} and redirects back to the referring page via \texttt{\_safe\_redirect\_target()}. Every write route in Screens~3.1 and~3.2 reads \texttt{session.get("acting\_user\_id")} and forwards it as \texttt{p\_RequesterID} to the corresponding Section~2.1 stored procedure. If no user is selected, \texttt{p\_RequesterID} is passed as \texttt{NULL}, causing the database procedure itself to raise \texttt{SQLSTATE '45000'} (\texttt{"Unauthorized: Acting user (RequesterID) is required."}), which is displayed verbatim in the UI alert banner.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\linewidth]{images/acting_user_navbar}
+  \caption{Session-based Acting User selector in \texttt{app/templates/base.html} displaying User ID, overlapping roles, and \texttt{Account\_Status}.}
+  \label{fig:acting-user}
+\end{figure}
+
+\subsection{UI Walkthrough (Screens 3.1, 3.2, and 3.3)}
+
+\subsubsection{Screen 3.1: Product Management Form (Create, Edit, and Delete --- M6)}
+\label{subsubsec:screen-3-1}
+
+Screen~3.1 is implemented by the Flask Blueprint \texttt{product\_form} in \texttt{app/routes/product\_form.py} and the Jinja2/Bootstrap~5 template \texttt{app/templates/product\_form.html}. Strictly adhering to Requirement~3.1, \textbf{every data modification executes exclusively through Section~2.1 stored procedures} (\texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, and \texttt{sp\_DeleteProduct}); direct SQL queries in \texttt{product\_form.py} (\texttt{\_load\_lookups} and \texttt{\_load\_product}) are strictly read-only lookups for populating dropdowns and edit forms. Table~\ref{tab:screen-3-1-routes} maps each Flask route to its database interface.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Flask routes and database bindings for Screen 3.1 (\texttt{app/routes/product\_form.py})}
+\label{tab:screen-3-1-routes}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}L{4.0cm} L{2.0cm} L{3.2cm} Y@{}}
+\toprule
+\textbf{Route} & \textbf{Methods} & \textbf{Stored Procedure} & \textbf{Behavior} \\
+\midrule
+\path{/products/new} & \texttt{GET}, \texttt{POST} & \texttt{sp\_InsertProduct} & Renders create form (pre-selecting \texttt{acting\_user\_id} if that user is a seller); passes \texttt{session['acting\_user\_id']} as \texttt{p\_RequesterID} and redirects to the new product's edit page on success. \\
+\path{/products/<id>/edit} & \texttt{GET}, \texttt{POST} & \texttt{sp\_UpdateProduct} & Loads product metadata, \texttt{Avg\_Rating}, and gallery URLs; locks \texttt{Seller\_ID} read-only; submits updates via \texttt{sp\_UpdateProduct}. \\
+\path{/products/<id>/delete} & \texttt{POST} & \texttt{sp\_DeleteProduct} & Invoked from the Danger Zone card on Screen~3.1 (Screen~3.2's Delete button submits to \path{/products/delete} in \path{catalog.py}, which also calls \texttt{sp\_DeleteProduct}); validates safe relative \texttt{next} redirects via \texttt{\_safe\_next\_url}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Key Interface \& Usability Features:}
+\begin{itemize}
+  \item \textbf{Acting User Context \& Warning:} If \texttt{session['acting\_user\_id']} is unset, an inline alert warns the user to select a Seller or Administrator from the top-right navbar switcher to supply \texttt{p\_RequesterID}.
+  \item \textbf{Hierarchical Category \& Quick Product Navigation:} The Category dropdown runs a read-only recursive CTE on \texttt{CATEGORY} (depth guard $< 10$) to display full \texttt{>}-delimited breadcrumb paths in UTF-8 Vietnamese (e.g., \emph{Electronics > Phones \& Tablets > Smartphones}, rendered live as in Figure~\ref{fig:screen31-create}). A top-right \texttt{Jump to edit product...} selector lets users switch directly between any existing listing and the \texttt{+ New Product} form.
+  \item \textbf{Immutable Seller \& Discontinue Shortcut:} In Edit mode, \texttt{Seller\_ID} is rendered as a disabled read-only field explaining that ownership cannot change after creation, and an inline \texttt{Set to 0} button next to \texttt{Stock\_Quantity} provides a one-click workflow to discontinue products whose deletion is blocked by order or review history.
+  \item \textbf{Sidebar Metadata \& Guarded Deletion:} Edit mode displays the trigger-maintained \texttt{Avg\_Rating} (formatted to two decimal places), all associated \texttt{PRODUCT\_IMAGE} URLs, and a \emph{Danger zone} card requiring JavaScript confirmation (\texttt{confirm(...)}) before submitting \texttt{POST /products/<id>/delete}.
+\end{itemize}
+
+\textbf{Two-Tier Validation \& Verbatim Error Forwarding:}
+Client-side validation uses Bootstrap~5 custom validity (\texttt{novalidate} + \texttt{was-validated} script) to check non-blank product names (1--200 characters), whole-number \texttt{Unit\_Price} in $[1,\; 999{,}999{,}999{,}999{,}999]$ (\texttt{DECIMAL(15,0)}), and whole-number \texttt{Stock\_Quantity} in $[0,\; 2{,}147{,}483{,}647]$ (signed 32-bit \texttt{INT}). Server-side \texttt{\_parse\_int()} re-validates integer bounds before calling \texttt{db.call\_proc()}, and any MySQL \texttt{SIGNAL SQLSTATE '45000'} exception raised by \texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, or \texttt{sp\_DeleteProduct} is caught as \texttt{db.DBError} and flashed verbatim into a red Bootstrap alert banner while preserving the user's entered form values. Table~\ref{tab:screen-3-1-errors} lists four representative error scenarios verified on Screen~3.1.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Demonstrable database error cases surfaced verbatim on Screen 3.1 (M6)}
+\label{tab:screen-3-1-errors}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}r L{3.6cm} L{3.8cm} Y@{}}
+\toprule
+\textbf{\#} & \textbf{Scenario} & \textbf{User Action on Screen 3.1} & \textbf{Verbatim Banner Displayed from MySQL} \\
+\midrule
+1 & Unauthorized requester & Acting as Seller~8, try editing or deleting Seller~7's Product~1 & \texttt{Unauthorized: Only the active owning seller or an active administrator can update this product.} / \texttt{...can delete this product.} \\
+2 & Inactive seller listing & Acting as Admin~18, create a new product assigned to Inactive Seller~12 & \texttt{Seller\_ID does not exist or seller account is not Active (received 12).} \\
+3 & Duplicate listing name & Acting as Seller~7, create a product with an existing name under Seller~7 & \texttt{Product\_Name already exists for this seller (duplicate listing).} \\
+4 & Blocked historical delete & Acting as Seller~7, click Delete in the Danger Zone for ordered Product~1 & \texttt{Cannot delete product referenced by existing orders. Set Stock\_Quantity to 0 to discontinue it instead.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Figures~\ref{fig:screen31-create}--\ref{fig:screen31-errors} illustrate the live Screen~3.1 interfaces for creating and editing products as well as the four database error banners summarized in Table~\ref{tab:screen-3-1-errors}.
+
+\begin{figure}[H]
+  \centering
+  \screenshotplaceholder[5.0cm]{images/screen31_create.png}{0.90\textwidth}{Screen 3.1 Create mode (\texttt{/products/new}): Acting User selected, 3-level Category dropdown, Seller selector, and optional Image URL.}
+  \caption{Screen 3.1 live interface --- Create new product (\texttt{/products/new}) showing the 3-level recursive Category selector.}
+  \label{fig:screen31-create}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \screenshotplaceholder[5.0cm]{images/screen31_edit.png}{0.90\textwidth}{Screen 3.1 Edit mode (\texttt{/products/18/edit}): locked read-only Seller, \texttt{Set to 0} stock shortcut, Avg Rating \& image sidebar, and Danger zone Delete card.}
+  \caption{Screen 3.1 live interface --- Edit product~\#18 and Danger zone (\texttt{/products/18/edit}) showing the locked Seller field, \texttt{Set to 0} shortcut, and metadata sidebar.}
+  \label{fig:screen31-edit}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \screenshotplaceholder[3.6cm]{images/screen31_err1_unauthorized.png}{\linewidth}{Error 1: Seller~8 blocked from updating Seller~7's Product~1.}
+    \vspace{0.25em}
+    {\footnotesize (a) Unauthorized requester (\texttt{sp\_UpdateProduct})}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \screenshotplaceholder[3.6cm]{images/screen31_err2_inactive_seller.png}{\linewidth}{Error 2: Admin~18 blocked from listing under Inactive Seller~12.}
+    \vspace{0.25em}
+    {\footnotesize (b) Inactive target seller (\texttt{sp\_InsertProduct})}
+  \end{minipage}
+
+  \vspace{0.8em}
+
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \screenshotplaceholder[3.6cm]{images/screen31_err3_duplicate_name.png}{\linewidth}{Error 3: Seller~7 blocked from duplicating an existing product name.}
+    \vspace{0.25em}
+    {\footnotesize (c) Duplicate product name (\texttt{sp\_InsertProduct})}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \screenshotplaceholder[3.6cm]{images/screen31_err4_blocked_delete.png}{\linewidth}{Error 4: Seller~7 blocked from deleting ordered Product~1.}
+    \vspace{0.25em}
+    {\footnotesize (d) Blocked historical delete (\texttt{sp\_DeleteProduct})}
+  \end{minipage}
+  \caption{Screen 3.1 live verification of four verbatim MySQL \texttt{SIGNAL SQLSTATE '45000'} error banners (M6).}
+  \label{fig:screen31-errors}
+\end{figure}
+
+\subsubsection{Screen 3.2: Catalog List Interface (\texttt{/products} --- M9)}
+\label{subsubsec:screen-3-2}
+
+Implemented in \texttt{app/routes/catalog.py} (M9), the catalog screen integrates keyword search, recursive category tree selection, price filtering, dynamic sorting, and SQL-level pagination by calling \texttt{sp\_SearchProducts}.
+
+\begin{itemize}
+    \item \textbf{Search, Filter \& Validation Controls:}
+    Users can filter by keyword, hierarchical category subtree, price range, and stock availability. Flask parses optional integers and numeric bounds via \texttt{\_parse\_optional\_int()} before delegating cross-field checks to \texttt{sp\_SearchProducts}, surfacing verbatim database errors such as \texttt{'Minimum price cannot exceed maximum price.'} and \texttt{'Minimum price cannot be negative.'} in an alert banner.
+
+    \item \textbf{Row Actions \& Delete Guard:}
+    Clicking \textbf{Edit} redirects to Screen~3.1 prefilled; clicking a \textbf{Shop Name} opens that seller's storefront (\path{/products/shop/<seller_id>}, displaying shop contact phones and all listings); clicking \textbf{Delete} prompts confirmation and invokes \texttt{sp\_DeleteProduct}. If deletion is blocked due to order or review history, the verbatim database error (\emph{``Cannot delete product referenced by existing orders...''}) is displayed in a red alert banner.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{images/product_filter.png}
+    \caption{Screen 3.2 Catalog List interface (\texttt{/products}) demonstrating keyword, recursive category, and price-range filtering via \texttt{sp\_SearchProducts}.}
+    \label{fig:screen32_catalog}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{images/delete_blocked.png}
+    \caption{Screen 3.2 live verification showing that deleting ordered Product~\#1 as Seller~\#7 is blocked by \texttt{sp\_DeleteProduct} with the verbatim discontinue guidance banner.}
+    \label{fig:screen32_delete_blocked}
+\end{figure}
+
+\subsubsection{Screen 3.3: Analytics Dashboard Interface (\texttt{/analytics} --- M10)}
+\label{subsubsec:screen-3-3}
+
+Implemented in \texttt{app/routes/analytics.py} (M10), the analytics dashboard features three panels that preserve filter state across submissions and surface database validation errors verbatim:
+
+\begin{enumerate}
+    \item \textbf{Top-Selling Shops Panel:}
+    Calls \texttt{sp\_GetTopSellingShops} with parameters for date range, minimum revenue, minimum order count, and Top-N limit. Server-side \texttt{\_parse\_optional\_date()} and \texttt{\_parse\_optional\_int()} validate formats and numeric ranges, while database-level errors (\texttt{'FromDate cannot be later than ToDate.'}, \texttt{'Minimum thresholds cannot be negative.'}) are flashed verbatim.
+
+    \item \textbf{Buyer Tier Comparison Panel:}
+    Displays buyers' stored \texttt{BUYER.Membership\_Tier} alongside the computed result from \texttt{SELECT fn\_CalculateBuyerTier(User\_ID)} with a live match/mismatch indicator, surfacing \texttt{'Buyer ID does not exist.'} on invalid IDs.
+
+    \item \textbf{Product Net Revenue Calculator:}
+    Invokes \texttt{SELECT} \path{fn_CalculateProductNetRevenue(Product_ID, Year)}, calculating net revenue after proportional voucher and points discount allocations and surfacing \texttt{'Product ID does not exist.'} or \texttt{'Year must be between 2000 and 2100.'} on invalid input.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{images/analytics.png}
+    \caption{Screen 3.3 Analytics Dashboard (\texttt{/analytics}) displaying Top-Selling Shops, Buyer Tier comparison (stored vs.\ computed match), and Product Net Revenue calculation.}
+    \label{fig:screen33_analytics}
+\end{figure}
+
+
+%==============================================================
+\section{Verification, Technical Challenges \& Conclusion}
+%==============================================================
+
+\subsection{End-to-End Test Suite Summary}
+\label{subsec:end-to-end-test-summary}
+
+To verify every database deliverable systematically against the Assignment~2 rubric (Parts~1 and~2), the team organized an executable verification suite under \path{tests/demo/} consisting of seven independent, idempotent SQL scripts (one per rubric item, with Part~2.2 split into three focused trigger suites). Each script executes against a freshly seeded \texttt{shopee\_vn} database (initialized via \texttt{scripts/run\_all.ps1 -NoDemo} or \texttt{scripts/run\_all.sh -{}-no-demo}) and prints structured \texttt{PASS}/\texttt{FAIL} result tables alongside live query outputs. All write-bearing scripts either wrap mutations in \texttt{START TRANSACTION ... ROLLBACK} or clean up/restore temporary records so repeated executions leave the seeded database state unchanged.
+
+Across the seven scripts, the suite encodes \textbf{37 negative (error-handling) assertions} alongside \textbf{40 valid, edge-case, and structural integrity checks} (plus the 19-table row-count verification and seeded order snapshot). Table~\ref{tab:demo-suite-overview} summarizes the coverage of each script.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Rubric-aligned verification suite in \texttt{tests/demo/}}
+\label{tab:demo-suite-overview}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}L{3.8cm} L{1.8cm} c c Y@{}}
+\toprule
+\textbf{Demo Script} & \textbf{Rubric Item} & \textbf{Valid / Edge} & \textbf{Error} & \textbf{Primary Verification Scope} \\
+\midrule
+\path{tests/demo/demo_1_schema_data.sql} & Part~1 (Schema \& Data) & 19-table count + 6 checks + 1 edge & 8 & All 19 InnoDB tables ($\ge 5$ rows/table), derived \texttt{v\_user\_age}, 3-level \texttt{CATEGORY} tree, overlapping roles, total participation, and table-level \texttt{CHECK}/\texttt{UNIQUE}/\texttt{FK} rules (\texttt{S-01}--\texttt{S-09}). \\
+\path{tests/demo/demo_2_1_crud.sql} & Part~2.1 (CRUD) & 4 & 7 & \texttt{sp\_InsertProduct}, \texttt{sp\_UpdateProduct}, \texttt{sp\_DeleteProduct}: create with image, immutable \texttt{Seller\_ID}, atomic 4-table delete, Admin delegation on Inactive Seller~12, and authorization/validation/order-history rejections (\texttt{C-01}--\texttt{C-11}). \\
+\path{tests/demo/demo_2_2a_inventory.sql} & Part~2.2 (Inventory) & 5 & 4 & Stock deduction on \texttt{INSERT}/increase, delta restoration on decrease/cancellation, exact-zero stock boundary, cross-seller and out-of-stock rejections, and finalized-order \texttt{DELETE} guard (\texttt{I-01}--\texttt{I-09}). \\
+\path{tests/demo/demo_2_2b_derived_order.sql} & Part~2.2 (Order \& Points) & Snapshot + 5 & 8 & Auto-created \texttt{CART} on \texttt{BUYER} insert, stacked capped vouchers, points redemption and cancellation refund, delivery state machine, tracking timestamp check, earned points, and global DB consistency (\texttt{O-01}--\texttt{O-08}). \\
+\path{tests/demo/demo_2_2c_review.sql} & Part~2.2 (Review) & 5 & 3 & Verified-purchase enforcement on \texttt{INSERT}/\texttt{UPDATE}, \texttt{PRODUCT.Avg\_Rating} recalculation on insert/update/reassignment across two products, and reset to \texttt{0.00} on last-review deletion (\texttt{R-01}--\texttt{R-08}). \\
+\path{tests/demo/demo_2_3_retrieval.sql} & Part~2.3 (Retrieval) & 8 & 4 & \texttt{sp\_SearchProducts} (keyword, price bounds, 3-level recursive CTE, \texttt{InStockOnly} toggle, pagination with \texttt{Total\_Count}), \texttt{sp\_GetTopSellingShops} (\texttt{GROUP BY}/\texttt{HAVING}, \texttt{TopN <= 0} default), and input validation (\texttt{Q-01}--\texttt{Q-11}). \\
+\path{tests/demo/demo_2_4_functions.sql} & Part~2.4 (Functions) & 6 & 3 & \texttt{fn\_CalculateBuyerTier} across all 4 tiers (\texttt{Platinum}, \texttt{Gold}, \texttt{Silver}, \texttt{Member}), \texttt{fn\_CalculateProductNetRevenue} (multi-order, capped, prorated, historical 2024, zero-sales 2025), and invalid ID/year rejections (\texttt{F-01}--\texttt{F-05}). \\
+\midrule
+\textbf{Total (7 scripts)} & \textbf{Parts 1--2} & \textbf{40 checks*} & \textbf{37} & \textbf{100\% idempotent (\texttt{ROLLBACK} / read-only / self-restoring)} \\
+\bottomrule
+\end{tabularx}
+\par\vspace{0.25em}
+{\raggedright\scriptsize *Excluding the 19-table row-count audit in \path{demo_1_schema_data.sql} and the seeded order snapshot in \path{demo_2_2b_derived_order.sql}.\par}
+\end{table}
+
+Table~\ref{tab:demo-key-cases} highlights the representative positive, boundary, and error scenarios verified across each functional layer of \path{tests/demo/}.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Representative verified test cases in \texttt{tests/demo/}}
+\label{tab:demo-key-cases}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}L{2.0cm} L{1.5cm} Y Y@{}}
+\toprule
+\textbf{Layer} & \textbf{Case IDs} & \textbf{Verified Valid / Edge Behavior} & \textbf{Verified Error / Rejection Behavior} \\
+\midrule
+Schema \& Constraints & \texttt{S-01}--\texttt{S-09} & All 19 tables $\ge 5$ rows; 3-level category tree (5 nodes, depth~2); User age exactly 15 at \texttt{Created\_At} accepted (\texttt{S-09}). & Rejects age $< 15$ (\texttt{S-01}), bad phone (\texttt{S-02}), zero price (\texttt{S-03}), duplicate seller product (\texttt{S-04}), inverted promo dates (\texttt{S-05}), self-purchase (\texttt{S-06}), 6-star review (\texttt{S-07}), and invalid category FK (\texttt{S-08}). \\
+Product CRUD & \texttt{C-01}--\texttt{C-11} & Seller~11 creates with image (\texttt{C-01}), updates while keeping \texttt{Seller\_ID} (\texttt{C-02}), atomically deletes across 4 tables (\texttt{C-03}); Admin~18 updates Inactive Seller~12's Product~17 (\texttt{C-04}). & Rejects non-owning Seller~8 (\texttt{C-05}), Inactive target Seller~12 (\texttt{C-06}), duplicate name (\texttt{C-07}), price $= 0$ (\texttt{C-08}), negative stock (\texttt{C-09}), Inactive Seller~12 self-update (\texttt{C-10}), and deleting ordered Product~1 (\texttt{C-11}). \\
+Inventory Triggers & \texttt{I-01}--\texttt{I-09} & Product~15 stock tracks $35 \to 30$ on insert (\texttt{I-03}), $30 \to 27$ on increase (\texttt{I-04}), $27 \to 32$ on decrease (\texttt{I-05}), hits exact $0$ (\texttt{I-07}), and restores $0 \to 35$ on cancellation (\texttt{I-08}). & Rejects cross-seller item (\texttt{I-01}), out-of-stock Product~14 (\texttt{I-02}), quantity increase above stock (\texttt{I-06}), and deleting items from delivered Order~1001 (\texttt{I-09}). \\
+Order \& Points Triggers & \texttt{O-01}--\texttt{O-08} & Auto-creates 1 \texttt{CART} per \texttt{BUYER} (\texttt{O-01}); stacks capped Promos~1 \& 3 to \texttt{1,010,000}~VND (\texttt{O-02}); deducts and refunds 100 redeemed points on cancel (\texttt{O-04}); earns 101 points on delivery (\texttt{O-06d}); 0 DB mismatches (\texttt{O-08}). & Rejects expired/future vouchers (\texttt{O-03a/b}), Banned buyer redemption (\texttt{O-05a}), over-redemption (\texttt{O-05b}), invalid status jump (\texttt{O-06a}), early tracking timestamp (\texttt{O-06b}), delivery without \texttt{Delivered} tracking (\texttt{O-06c}), and cancelling delivered orders (\texttt{O-07}). \\
+Review Triggers & \texttt{R-01}--\texttt{R-08} & Recomputes \texttt{Avg\_Rating} $5.00 \to 4.50 \to 3.50$ across inserts/updates (\texttt{R-03}--\texttt{R-05}); updates both Products~15 and~16 on verified reassignment (\texttt{R-07}); resets to \texttt{0.00} on last-review delete (\texttt{R-08}). & Rejects unpurchased buyer (\texttt{R-01}), buyer with only a \texttt{Pending} order (\texttt{R-02}), and \texttt{UPDATE} moving a review to an unverified product (\texttt{R-06}). \\
+Retrieval \& Functions & \texttt{Q-01}--\texttt{Q-11},\newline \texttt{F-01}--\texttt{F-05} & Verifies recursive category search, \texttt{InStockOnly} toggle, pagination, \texttt{HAVING} revenue filter, \texttt{TopN <= 0} default, all 4 buyer tiers (\texttt{F-01}), and 5 net-revenue scenarios including zero-sales year~2025 (\texttt{F-02a}--\texttt{F-02e}). & Rejects \texttt{MinPrice > MaxPrice} (\texttt{Q-08}), \texttt{Page = 0} (\texttt{Q-09}), \texttt{FromDate > ToDate} (\texttt{Q-10}), negative \texttt{MinRevenue} (\texttt{Q-11}), invalid buyer/product IDs (\texttt{F-03}, \texttt{F-04}), and year~1999 (\texttt{F-05}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Complementary Deep Regression Suites \& End-to-End Demo Script:} Alongside the seven rubric-aligned live demo scripts in \path{tests/demo/}, the repository maintains four per-member regression suites---namely \path{tests/test_hung.sql} (M1--M2 schema constraints and all 18 order-side triggers), \path{tests/test_hieu_m4_m5_m17.sql} (M4 CRUD, M5 catalog integrity, and M17 review triggers), \path{tests/test_hungd_m7_m8.sql} (M7 inventory triggers and M8 catalog search), and \path{tests/test_huy_m11_m14.sql} (M11--M14 top shops, scalar functions, and order fixtures)---plus the integrated live demonstration script \path{sql/04_demo_test_cases.sql} (M15) executed automatically by \path{scripts/run_all.*} when run without the \texttt{-NoDemo}/\texttt{-{}-no-demo} flag.
+
+\subsection{Technical Challenges \& Engineering Solutions}
+
+Implementing a 19-table relational marketplace with multi-stage derived attributes in \textbf{MySQL~8.0.16+} surfaced several DBMS-specific engineering constraints that shaped the final architecture:
+
+\begin{enumerate}
+  \item \textbf{MySQL Trigger Table-Mutation Restriction (\texttt{Error~1442}) and Trigger Ordering.}
+  Unlike SQL~Server, MySQL forbids a trigger from executing an \texttt{UPDATE} statement on the same table that fired it, and disallows single multi-event triggers. To maintain the derived-attribute dependency chain
+  \[
+    \begin{aligned}
+      \texttt{HAS\_ITEM} + \texttt{USE\_VOUCHER} + \texttt{Points\_Redeemed}
+      &\;\longrightarrow\; \texttt{ORDERS.Total\_Amount} \\
+      &\;\longrightarrow\; \texttt{ORDERS.Points\_Earned}
+      \;\longrightarrow\; \texttt{BUYER.Reward\_Points}
+    \end{aligned}
+  \]
+  without violating Error~1442, the team adopted a \emph{touch-to-recalculate + \texttt{FOLLOWS}} pattern in \path{02b_triggers_order_derived.sql}:
+  \begin{itemize}
+    \item \texttt{trg\_orders\_bu\_derive} (\texttt{BEFORE UPDATE ON ORDERS}) declares \texttt{FOLLOWS trg\_orders\_bu\_validate}, guaranteeing that lifecycle and points-redemption rules are validated first, and then recomputes \texttt{NEW.Total\_Amount} and \texttt{NEW.Points\_Earned} in memory before the row is written.
+    \item Child-table triggers on \texttt{HAS\_ITEM} and \texttt{USE\_VOUCHER} (\texttt{AFTER INSERT/UPDATE/DELETE}) issue a no-op ``touch'' (\texttt{UPDATE ORDERS SET Total\_Amount = Total\_Amount WHERE Order\_ID = ...}), which cleanly invokes the parent \texttt{BEFORE/AFTER UPDATE} chain.
+    \item \texttt{AFTER INSERT/UPDATE/DELETE} triggers on \texttt{ORDERS} call the idempotent helper \path{sp_RecalcBuyerPoints()}, recomputing \texttt{BUYER.Reward\_Points} from scratch rather than applying fragile incremental deltas.
+  \end{itemize}
+
+  \item \textbf{MySQL \texttt{CHECK} Constraint Limitations and \texttt{SIGNAL} Bounds.}
+  MySQL~8.0 enforces \texttt{CHECK} constraints natively, but disallows subqueries, non-deterministic functions (\texttt{NOW()}/\texttt{CURDATE()}), \texttt{AUTO\_INCREMENT} columns, and \texttt{CHECK} constraints on columns referenced by foreign keys with \texttt{ON DELETE/UPDATE CASCADE} or \texttt{SET NULL}. Consequently:
+  \begin{itemize}
+    \item Single-table domain rules (price/stock bounds, regex email and Vietnamese phone validation, status enums, date ordering, and minimum registration age via \texttt{TIMESTAMPDIFF(YEAR, Date\_Of\_Birth, Created\_At) >= 15}) are enforced declaratively in \path{01_create_tables.sql}, with \texttt{RESTRICT} on checked FK columns.
+    \item Cross-table rules (verified reviews, voucher date windows, seller-item ownership, stock sufficiency, and tracking timestamps) are delegated to triggers, while derived \texttt{Age} is exposed through the \texttt{v\_user\_age} view.
+    \item Every dynamic \texttt{SIGNAL SQLSTATE '45000'} message is capped with \texttt{LEFT(CONCAT(...), 128)} to avoid MySQL \texttt{Error~1647} (\texttt{MESSAGE\_TEXT} 128-character limit).
+  \end{itemize}
+
+  \item \textbf{Parallel Development via Modular \texttt{sql/parts/*} and Automated Builds.}
+  Having four members edit monolithic \path{02_programmability.sql} and \path{03_insert_data.sql} files simultaneously causes frequent merge conflicts and delimiter mismatches. The repository splits SQL ownership into isolated part files (\texttt{02a}--\texttt{02f}, \texttt{03a}--\texttt{03b}) assembled deterministically by \path{scripts/build_sql.sh} and \path{scripts/run_all.ps1}/\path{run_all.sh}, which rebuild and execute \texttt{01} $\rightarrow$ \texttt{02} $\rightarrow$ \texttt{03} $\rightarrow$ \texttt{04} from a clean database in one command.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+
+\subsection{Conclusion \& Future Improvements}
+
+\paragraph{Project Outcomes.}
+Group~7 successfully designed, implemented, and verified an end-to-end database system and web application for the \textbf{Shopee Vietnam Marketplace}. The deliverable comprises: (i)~a normalized 19-table MySQL~8.0 schema enforcing all 10 Assignment~1 semantic constraints and domain rules; (ii)~meaningful, lifecycle-consistent Vietnamese sample data exceeding the 5-row-per-table floor across every table; (iii)~a complete programmability layer covering transactional \texttt{PRODUCT} CRUD procedures (\texttt{2.1}), inventory, derived-attribute, and verified-review triggers (\texttt{2.2}), recursive-CTE search and \texttt{GROUP BY}/\texttt{HAVING} analytics procedures (\texttt{2.3}), and cursor-based tier and net-revenue functions (\texttt{2.4}); and (iv)~a live Flask application (\texttt{3.1}--\texttt{3.3}) wired strictly through the stored program interface, backed by automated SQL regression suites in \texttt{tests/}.
+
+\paragraph{Future Improvements.}
+Several extensions would bring it closer to a production e-commerce platform:
+\begin{itemize}
+  \item \textbf{Full Order Checkout \& Shipper Workflow UI:} Expose the already-implemented order, voucher, loyalty-point, and delivery-tracking triggers (\texttt{02b}/\texttt{02c}) through dedicated Buyer checkout and Shipper tracking screens.
+  \item \textbf{Authentication \& Role-Based Access Control (RBAC):} Replace the session-based Acting User selector with password-hashed login (\texttt{bcrypt}/Argon2) and server-side RBAC middleware.
+  \item \textbf{Performance \& Search Scaling:} Add composite and \texttt{FULLTEXT} indexes on \texttt{PRODUCT(Product\_Name, Description)} and \texttt{ORDERS(Buyer\_ID, Order\_Status, Order\_Date)} to eliminate full-table scans on keyword searches and high-volume analytics queries.
+  \item \textbf{Media Storage \& Review Moderation:} Integrate object storage (e.g., S3/Cloudflare~R2) for real \texttt{PRODUCT\_IMAGE} uploads and add a customer review submission UI backed by \path{02f_trigger_review.sql}.
+\end{itemize}
+
+\end{document}
