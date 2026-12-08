@@ -20,9 +20,9 @@ SET NAMES utf8mb4;
 --    Rules: Platinum (>=50M & >=10 delivered), Gold (>=20M),
 --           Silver (>=5M), Member (<5M)
 -- ---------------------------------------------------------------------
-SELECT '=== F-01: fn_CalculateBuyerTier (Buyers 1..4 -> Platinum, Gold, Silver, Member) ===' AS Demo_Step;
-
-SELECT b.User_ID AS Buyer_ID,
+-- F-01: fn_CalculateBuyerTier (Buyers 1..4 -> Platinum, Gold, Silver, Member)
+SELECT 'F-01'                                 AS Case_ID,
+       b.User_ID                              AS Buyer_ID,
        CONCAT(u.Last_Name, ' ', u.First_Name) AS Buyer_Name,
        COUNT(o.Order_ID)                      AS Delivered_Orders,
        COALESCE(SUM(o.Total_Amount), 0)       AS Total_Delivered_Spend,
@@ -41,8 +41,7 @@ ORDER BY b.User_ID;
 -- ---------------------------------------------------------------------
 -- B. fn_CalculateProductNetRevenue (Cursor + REPEAT) — Multi-Scenario
 -- ---------------------------------------------------------------------
-SELECT '=== F-02: fn_CalculateProductNetRevenue (Capped, Prorated, Historical, Zero-Sales) ===' AS Demo_Step;
-
+-- F-02: fn_CalculateProductNetRevenue (Capped, Prorated, Historical, Zero-Sales)
 SELECT Case_ID,
        Product_ID,
        Sales_Year,
